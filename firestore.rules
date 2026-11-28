@@ -203,9 +203,12 @@ service cloud.firestore {
     match /customers/{uid} {
       allow read: if isSelf(uid) || isSiteAdmin();
 
+      // Created only by the createCheckout Cloud Function, which sets the
+      // price server-side and saves it in checkoutQuotes/{id}. A customer
+      // writing their own session could pick any amount, so there is no
+      // client create. Customers read theirs to pick up the Stripe `url`.
       match /checkout_sessions/{id} {
         allow read: if isSelf(uid) || isSiteAdmin();
-        allow create: if isSelf(uid);
         // SuccessPage marks the session processed (phase 1 only).
         allow update: if allowClientSideActivation()
           && isSelf(uid)
@@ -353,8 +356,10 @@ service cloud.firestore {
     }
 
     // paymentActivations/{paymentId}: idempotency + audit record written by
-    // activatePlanOnPayment. No rule here on purpose: only siteAdmin can read
-    // it (via the match-all read above) and nobody can write it from a client.
+    // activatePlanOnPayment. checkoutQuotes/{checkoutSessionId}: the price
+    // createCheckout quoted, which the payment is checked against. No rules
+    // here on purpose: only siteAdmin can read them (via the match-all read
+    // above) and nobody can write them from a client.
 
   }
 }

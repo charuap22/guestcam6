@@ -513,8 +513,8 @@ for (const mode of loadModes()) {
         await assertFails(updateDoc(doc(guest, 'events/e1'), { name: 'pwned' }));
         await assertSucceeds(deleteDoc(doc(olivia, 'gallery/g1')));
       });
-      it('customer creates a Stripe checkout session (Pricing.js handleCheckout)', async () => {
-        await assertSucceeds(setDoc(doc(alice, 'customers/alice/checkout_sessions/new1'), {
+      it('customer cannot create a checkout session, even their own (createCheckout does it)', async () => {
+        await assertFails(setDoc(doc(alice, 'customers/alice/checkout_sessions/new1'), {
           sessionId: 'new1', mode: 'payment', automatic_tax: { enabled: true }, price: 'price_1',
           success_url: 'https://guestpov.ca/success?session_id=new1', cancel_url: 'https://guestpov.ca/cancel',
           createdAt: new Date(), metadata: { userId: 'alice', planId: 'basic' },
@@ -610,13 +610,25 @@ for (const mode of loadModes()) {
       });
 
       describe('phase 2: the new client flow still works', () => {
-        it('Pricing.js can still start a checkout (metadata incl. checkoutSessionId)', async () => {
-          await assertSucceeds(setDoc(doc(alice, 'customers/alice/checkout_sessions/cs_new'), {
-            sessionId: 'cs_new', mode: 'payment', createdAt: new Date(),
-            success_url: 'https://guestpov.ca/success?session_id=cs_new',
-            metadata: { checkoutSessionId: 'cs_new', userId: 'alice', planId: 'basic', couponCode: '', affiliateCode: '' },
+        it('Pricing.js can read the session createCheckout wrote (to pick up the Stripe url)', async () => {
+          await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'customers/alice/checkout_sessions/cs_new'), {
+            sessionId: 'cs_new', mode: 'payment', createdAt: new Date(), url: 'https://checkout.stripe.test/x',
+            line_items: [{ price_data: { currency: 'cad', unit_amount: 4900, product_data: { name: 'Basic' } }, quantity: 1 }],
+            metadata: { checkoutSessionId: 'cs_new', userId: 'alice', planId: 'basic' },
           }));
           await assertSucceeds(getDoc(doc(alice, 'customers/alice/checkout_sessions/cs_new')));
+          await assertFails(updateDoc(doc(alice, 'customers/alice/checkout_sessions/cs_new'), {
+            'line_items': [{ price_data: { currency: 'cad', unit_amount: 1, product_data: { name: 'Basic' } }, quantity: 1 }],
+          }));
+        });
+        it('checkoutQuotes: no client access, siteAdmin can read', async () => {
+          await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'checkoutQuotes/cs_new'), {
+            uid: 'alice', planId: 'basic', amountCents: 4900, paymentId: null,
+          }));
+          await assertFails(getDoc(doc(alice, 'checkoutQuotes/cs_new')));
+          await assertFails(setDoc(doc(alice, 'checkoutQuotes/cs_forged'), { uid: 'alice', planId: 'pro', amountCents: 1 }));
+          await assertFails(updateDoc(doc(alice, 'checkoutQuotes/cs_new'), { amountCents: 1 }));
+          await assertSucceeds(getDoc(doc(admin, 'checkoutQuotes/cs_new')));
         });
         it('SuccessPage.js can wait on its purchase and on its own user doc', async () => {
           await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'customers/alice/purchases/pi1'), {
