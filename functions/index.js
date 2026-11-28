@@ -9,11 +9,31 @@ const fs = require("fs");
 const {
   ActivationError,
   activatePayment,
+  createCheckout,
   becameSucceeded,
   redeemGiftCoupon,
 } = require("./activation");
+const {
+  createStripeClient,
+  handleWebhookRequest,
+  stripeCheckoutStarter,
+} = require("./stripe");
 
 admin.initializeApp();
+
+// Secret Manager secrets (firebase functions:secrets:set …). They are only
+// available inside functions that list them in runWith({secrets}).
+const STRIPE_SECRET_KEY = "STRIPE_SECRET_KEY";
+const STRIPE_WEBHOOK_SECRET = "STRIPE_WEBHOOK_SECRET";
+
+let stripeClient = null;
+/** @return {object} */
+function stripe() {
+  if (!stripeClient) {
+    stripeClient = createStripeClient(process.env[STRIPE_SECRET_KEY]);
+  }
+  return stripeClient;
+}
 ffmpeg.setFfmpegPath(ffmpegPath);
 
 // Retried events older than this are dropped instead of retried forever.
@@ -53,6 +73,85 @@ exports.activatePlanOnPayment = functions
       functions.logger.error :
       functions.logger.info;
     log("Plan activation", {uid, paymentId, ...result});
+  });
+
+/**
+ * Starts a Stripe checkout at a server-computed price and saves it as a quote
+ * (checkoutQuotes/{sessionId}) that activatePlanOnPayment checks the payment
+ * against. Creates the Stripe Checkout Session itself and writes
+ * customers/{uid}/checkout_sessions/{sessionId} with its `url`, which
+ * Pricing.js redirects to. Returns {sessionId, url, amount, planName}.
+ */
+exports.createCheckout = functions
+  .runWith({secrets: [STRIPE_SECRET_KEY]})
+  .https.onCall(async (data, context) => {
+  if (!context.auth) {
+    throw new functions.https.HttpsError(
+      "unauthenticated",
+      "Sign in to purchase.",
+    );
+  }
+  try {
+    const db = admin.firestore();
+    return await createCheckout(
+      db,
+      context.auth.uid,
+      data || {},
+      undefined,
+      undefined,
+      stripeCheckoutStarter({db, stripe: stripe(), auth: admin.auth()}),
+    );
+  } catch (err) {
+    if (err instanceof ActivationError) {
+      throw new functions.https.HttpsError(err.code, err.message);
+    }
+    functions.logger.error("Checkout creation failed", err);
+    throw new functions.https.HttpsError(
+      "internal",
+      "Could not start checkout.",
+    );
+  }
+});
+
+/**
+ * Stripe webhook endpoint. Replaces the extension's handleWebhookEvents:
+ * writes customers/{uid}/payments (which activatePlanOnPayment reacts to) and
+ * keeps products/{id} and products/{id}/prices in sync with Stripe.
+ * Answers 500 when an event fails, so Stripe retries it.
+ */
+exports.stripeWebhook = functions
+  .runWith({secrets: [STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET]})
+  .https.onRequest(async (req, res) => {
+    const out = await handleWebhookRequest(
+      {
+        db: admin.firestore(),
+        stripe: stripe(),
+        webhookSecret: process.env[STRIPE_WEBHOOK_SECRET],
+      },
+      {
+        method: req.method,
+        rawBody: req.rawBody,
+        signature: req.get("stripe-signature"),
+      },
+    );
+    const details = {
+      eventId: out.event ? out.event.id : null,
+      type: out.event ? out.event.type : null,
+      ...(out.result || {}),
+    };
+    if (out.status === 500) {
+      functions.logger.error("Stripe event failed", {
+        ...details,
+        error: out.error ? out.error.message : null,
+      });
+    } else if (out.status === 400) {
+      functions.logger.warn("Stripe webhook: bad signature", {
+        error: out.error ? out.error.message : null,
+      });
+    } else if (out.status === 200) {
+      functions.logger.info("Stripe event", details);
+    }
+    res.status(out.status).json(out.body);
   });
 
 /**

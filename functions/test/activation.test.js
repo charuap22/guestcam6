@@ -11,6 +11,7 @@ const admin = require("firebase-admin");
 const {
   activatePayment,
   becameSucceeded,
+  createCheckout,
   redeemGiftCoupon,
 } = require("../activation");
 
@@ -331,5 +332,199 @@ describe("redeemGiftCoupon (callable)", () => {
     await rejects(redeem("alice", {code: "GIFT", planId: "nope"}), "not-found");
     await rejects(redeem("alice", {code: "GIFT", planId: "old"}), "not-found");
     assert.equal((await get("coupons/GIFT")).usedCount, 2);
+  });
+});
+
+describe("createCheckout (callable) + payments checked against the quote", () => {
+  beforeEach(async () => {
+    await clear();
+    await seed();
+  });
+
+  // Stands in for the Stripe Checkout call (functions/stripe.js, tested in
+  // stripe.test.js).
+  let started;
+  const fakeStart = async (args) => {
+    started.push(args);
+    return {id: `cs_test_${started.length}`, url: `https://checkout.stripe.test/${started.length}`};
+  };
+  beforeEach(() => {
+    started = [];
+  });
+  const checkout = (uid, data, start = fakeStart) =>
+    createCheckout(db, uid, data, NOW, "https://site.test", start);
+  const rejects = (promise, code, message) =>
+    assert.rejects(promise, (err) => {
+      assert.equal(err.code, code);
+      if (message) assert.match(err.message, message);
+      return true;
+    });
+  // A payment for a server-created checkout: Stripe copies the session's
+  // metadata, which includes checkoutSessionId.
+  const quoted = (sessionId, over = {}) =>
+    payment({...over, metadata: {checkoutSessionId: sessionId, ...(over.metadata || {})}});
+
+  it("writes the checkout session at the server's price and saves a quote", async () => {
+    const res = await checkout("alice", {planId: "basic", affiliateCode: "friend"});
+    assert.equal(res.amount, 49);
+    assert.equal(res.planName, "Basic");
+
+    const session = await get(`customers/alice/checkout_sessions/${res.sessionId}`);
+    assert.equal(session.mode, "payment");
+    assert.equal(session.success_url, `https://site.test/success?session_id=${res.sessionId}`);
+    assert.equal(session.cancel_url, "https://site.test/cancel");
+    assert.equal(session.line_items.length, 1);
+    assert.equal(session.line_items[0].price_data.unit_amount, 4900);
+    assert.equal(session.line_items[0].price_data.currency, "cad");
+    assert.equal(session.line_items[0].price_data.product_data.name, "Basic");
+    assert.equal(session.metadata.checkoutSessionId, res.sessionId);
+    assert.equal(session.metadata.chargedAmount, "49.00");
+    assert.equal(session.metadata.affiliateCode, "FRIEND");
+
+    const quote = await get(`checkoutQuotes/${res.sessionId}`);
+    assert.equal(quote.uid, "alice");
+    assert.equal(quote.planId, "basic");
+    assert.equal(quote.amountCents, 4900);
+    assert.equal(quote.paymentId, null);
+
+    // The Stripe session was created from the same data, and the doc carries
+    // what the extension used to add: client, Stripe's id, url, created.
+    assert.equal(started.length, 1);
+    assert.equal(started[0].uid, "alice");
+    assert.equal(started[0].sessionId, res.sessionId);
+    assert.equal(started[0].session.line_items[0].price_data.unit_amount, 4900);
+    assert.equal(started[0].session.metadata.checkoutSessionId, res.sessionId);
+    assert.equal(res.url, "https://checkout.stripe.test/1");
+    assert.equal(session.url, "https://checkout.stripe.test/1");
+    assert.equal(session.sessionId, "cs_test_1");
+    assert.equal(session.client, "web");
+    assert.ok(session.created);
+  });
+
+  it("if Stripe fails: no session doc, no quote, the error reaches the caller", async () => {
+    const failing = async () => {
+      throw new Error("Stripe is down");
+    };
+    await assert.rejects(checkout("alice", {planId: "basic"}, failing), /Stripe is down/);
+    const sessions = await db.collection("customers/alice/checkout_sessions").get();
+    assert.deepEqual(sessions.docs.map((d) => d.id), ["cs1"]);
+    assert.equal((await db.collection("checkoutQuotes").get()).size, 0);
+  });
+
+  it("applies a valid percentage coupon to the quoted price", async () => {
+    const res = await checkout("alice", {planId: "basic", couponCode: "save10"});
+    assert.equal(res.amount, 44.1);
+    const quote = await get(`checkoutQuotes/${res.sessionId}`);
+    assert.equal(quote.couponId, "SAVE10");
+    assert.equal(quote.couponCode, "SAVE10");
+    assert.equal(quote.amountCents, 4410);
+  });
+
+  it("prices an upgrade with the latest purchase as credit", async () => {
+    const res = await checkout("bob", {planId: "pro"});
+    assert.equal(res.amount, 50);
+    const session = await get(`customers/bob/checkout_sessions/${res.sessionId}`);
+    assert.equal(session.line_items[0].price_data.product_data.name, "Upgrade to Pro");
+    assert.equal(session.metadata.upgrade, "true");
+    assert.equal((await get(`checkoutQuotes/${res.sessionId}`)).previousPlanId, "basic");
+  });
+
+  it("refuses bad coupons instead of silently charging full price", async () => {
+    await rejects(checkout("alice", {planId: "basic", couponCode: "NOPE"}), "failed-precondition", /Invalid coupon/);
+    await rejects(checkout("alice", {planId: "basic", couponCode: "STALE"}), "failed-precondition", /expired/);
+    await rejects(checkout("alice", {planId: "basic", couponCode: "GIFT"}), "failed-precondition", /can't be used/);
+    await db.doc("coupons/SAVE10").update({active: false});
+    await rejects(checkout("alice", {planId: "basic", couponCode: "SAVE10"}), "failed-precondition", /disabled/);
+  });
+
+  it("refuses unknown/inactive plans, same plan, downgrades and sub-50¢ charges", async () => {
+    await rejects(checkout("alice", {}), "invalid-argument");
+    await rejects(checkout("alice", {planId: "nope"}), "not-found");
+    await rejects(checkout("alice", {planId: "old"}), "not-found");
+    await rejects(checkout("bob", {planId: "basic"}), "failed-precondition", /already subscribed/);
+    await db.doc("customers/bob/purchases/pb2").set({
+      planId: "pro", price: 99, status: "active", purchasedAt: Timestamp.fromDate(NOW),
+    });
+    await rejects(checkout("bob", {planId: "basic"}), "failed-precondition", /Downgrades/);
+    await db.doc("products/tiny").set({active: true, name: "Tiny"});
+    await db.doc("products/tiny/prices/p").set({unit_amount: 30, currency: "cad"});
+    await rejects(checkout("alice", {planId: "tiny"}), "failed-precondition", /too small/);
+    assert.equal(started.length, 0); // Stripe was never called
+    const sessions = await db.collectionGroup("checkout_sessions").get();
+    assert.equal(sessions.size, 1); // only the seeded cs1
+    assert.equal((await db.collection("checkoutQuotes").get()).size, 0);
+  });
+
+  it("price raised while the customer is on Checkout: still activates at the quote", async () => {
+    const {sessionId} = await checkout("alice", {planId: "basic", affiliateCode: "FRIEND"});
+    await db.doc("products/basic/prices/p1").update({unit_amount: 9900});
+
+    const res = await pay("alice", "pi_q1", quoted(sessionId));
+    assert.equal(res.status, "activated");
+    assert.equal(res.source, "quote");
+    const purchase = await get("customers/alice/purchases/pi_q1");
+    assert.equal(purchase.price, 49);
+    assert.equal(purchase.checkoutSessionId, sessionId);
+    assert.equal((await get("users/alice")).planId, "basic");
+    assert.equal((await get("affiliateSales/sale_pi_q1")).saleAmount, 49);
+    assert.equal((await get(`customers/alice/checkout_sessions/${sessionId}`)).processed, true);
+    assert.equal((await get(`checkoutQuotes/${sessionId}`)).paymentId, "pi_q1");
+    const record = await get("paymentActivations/pi_q1");
+    assert.equal(record.source, "quote");
+    assert.equal(record.expectedAmount, 4900);
+  });
+
+  it("coupon disabled or plan deactivated mid-checkout: still activates at the quote", async () => {
+    const {sessionId} = await checkout("alice", {planId: "basic", couponCode: "SAVE10"});
+    await db.doc("coupons/SAVE10").update({active: false});
+    await db.doc("products/basic").update({active: false});
+
+    const res = await pay("alice", "pi_q2", quoted(sessionId, {amount: 4410, amount_received: 4410}));
+    assert.equal(res.status, "activated");
+    const purchase = await get("customers/alice/purchases/pi_q2");
+    assert.equal(purchase.price, 44.1);
+    assert.equal(purchase.couponCode, "SAVE10");
+    assert.equal((await get("coupons/SAVE10")).usedCount, 1);
+  });
+
+  it("coupon deleted mid-checkout: activates, nothing to count", async () => {
+    const {sessionId} = await checkout("alice", {planId: "basic", couponCode: "SAVE10"});
+    await db.doc("coupons/SAVE10").delete();
+    const res = await pay("alice", "pi_q3", quoted(sessionId, {amount_received: 4410}));
+    assert.equal(res.status, "activated");
+    assert.equal(await get("coupons/SAVE10"), undefined);
+  });
+
+  it("the quote decides the plan; metadata cannot swap it", async () => {
+    const {sessionId} = await checkout("alice", {planId: "basic"});
+    const res = await pay("alice", "pi_q4", quoted(sessionId, {metadata: {planId: "pro", planName: "Pro"}}));
+    assert.equal(res.status, "activated");
+    assert.equal((await get("users/alice")).planId, "basic");
+  });
+
+  it("still rejects a payment below the quote", async () => {
+    const {sessionId} = await checkout("alice", {planId: "basic"});
+    const res = await pay("alice", "pi_q5", quoted(sessionId, {amount: 100, amount_received: 100}));
+    assert.equal(res.reason, "underpaid");
+    assert.equal((await get("users/alice")).planId, null);
+    assert.equal((await get(`checkoutQuotes/${sessionId}`)).paymentId, null);
+  });
+
+  it("a quote only works for its own customer, and only once", async () => {
+    const {sessionId} = await checkout("alice", {planId: "basic"});
+    const stolen = await pay("bob", "pi_bob", quoted(sessionId, {metadata: {userId: "bob"}}));
+    assert.equal(stolen.reason, "quote-mismatch");
+
+    assert.equal((await pay("alice", "pi_q6", quoted(sessionId))).status, "activated");
+    assert.equal((await pay("alice", "pi_q6", quoted(sessionId))).status, "duplicate");
+    const reused = await pay("alice", "pi_q7", quoted(sessionId));
+    assert.equal(reused.reason, "quote-used");
+    assert.equal(await get("customers/alice/purchases/pi_q7"), undefined);
+  });
+
+  it("payments without a quote fall back to today's price", async () => {
+    const res = await pay("alice", "pi_old", payment({metadata: {checkoutSessionId: "cs1"}}));
+    assert.equal(res.status, "activated");
+    assert.equal(res.source, "repriced");
   });
 });

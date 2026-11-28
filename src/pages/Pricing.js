@@ -412,80 +412,45 @@ export default function GuestPovPricing() {
 
     setLoadingPlan(productKey);
     try {
+      // The server prices the plan, writes the checkout session and saves the
+      // price as a quote the payment is later checked against
+      // (functions/activation.js createCheckout). The checks above are only
+      // for a quick answer in the UI; the server repeats them.
+      const startCheckout = projectFunctions.httpsCallable("createCheckout");
+      const { data } = await startCheckout({
+        planId: productKey,
+        couponCode: couponData?.code || "",
+        affiliateCode: referral?.code || getReferralCode() || "",
+      });
+
+      // The Stripe extension adds `url` (or `error`) to the session doc.
       const sessionRef = projectFirestore
         .collection("customers")
         .doc(user.uid)
         .collection("checkout_sessions")
-        .doc();
+        .doc(data.sessionId);
 
-      const sessionId = sessionRef.id;
-
-      await sessionRef.set({
-        sessionId,
-        mode: "payment",
-        automatic_tax: {
-          enabled: true,
-        },
-
-        success_url: `https://guestpov.ca/success?session_id=${sessionId}`,
-        cancel_url: "https://guestpov.ca/cancel",
-        createdAt: new Date(),
-        line_items: [
-          {
-            price_data: {
-              currency: "cad",
-              product_data: {
-                name: currentSubscription
-                  ? `Upgrade to ${newPlan.name}`
-                  : `${newPlan.name}`,
-              },
-              unit_amount: Math.round(extraAmount * 100),
-            },
-            quantity: 1,
-          },
-        ],
-        // Stripe copies this metadata onto the payment. The server-side
-        // activation (activatePlanOnPayment) treats it as a claim only: it
-        // re-prices planId/couponCode from Firestore and checks the amount
-        // Stripe actually received. checkoutSessionId lets SuccessPage find
-        // the purchase it creates.
-        metadata: {
-          checkoutSessionId: sessionId,
-          userId: user.uid,
-          planId: productKey,
-          planName: newPlan.name,
-          originalPrice,
-          discountedPrice,
-          chargedAmount: extraAmount,
-          couponCode: couponData?.code || "",
-          couponDiscount: couponData?.value || 0,
-          affiliateCode: referral?.code || getReferralCode() || "",
-          upgrade: currentSubscription ? "true" : "false",
-          oldPlanId: currentSubscription?.planId || "",
-        },
-      });
-
-      const checkSessionURL = async () => {
-        let retries = 10;
-        while (retries > 0) {
-          const sessionDoc = await sessionRef.get();
-          const sessionData = sessionDoc.data();
-          if (sessionData?.url) {
-            window.location.assign(sessionData.url);
-            return;
-          }
-          await new Promise((r) => setTimeout(r, 500));
-          retries--;
+      for (let tries = 0; tries < 40; tries++) {
+        const sessionData = (await sessionRef.get()).data();
+        if (sessionData?.url) {
+          window.location.assign(sessionData.url);
+          return;
         }
-        throw new Error("Session URL not found after multiple retries.");
-      };
-
-      await checkSessionURL();
+        if (sessionData?.error) {
+          throw new Error(
+            sessionData.error.message || "Stripe could not start checkout.",
+          );
+        }
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      throw new Error("Checkout is taking too long to start. Please retry.");
     } catch (err) {
       console.error(err);
       toast({
-        title: "Error",
-        description: "Failed to start checkout.",
+        title: "Failed to start checkout",
+        // HttpsError messages from createCheckout are meant for the customer
+        // (e.g. "Coupon expired", "Downgrades are not supported.").
+        description: err?.message,
         status: "error",
       });
     } finally {

@@ -9,20 +9,33 @@
  *
  * Trust model
  * -----------
- * customers/{uid}/payments/{paymentId} is written only by the
- * firestore-stripe-payments extension (clients have read-only access), so the
- * uid in the path, `status`, `amount_received`, `currency` and `created` are
- * Stripe's. Its `metadata` is copied from the checkout_sessions doc the
- * customer created, so plan / coupon / affiliate codes in it are only *claims*:
- * the price is recomputed from admin-controlled data (products/{id}/prices,
- * coupons, the customer's own server-written purchases) and the payment is
- * activated only if Stripe actually received at least that amount in CAD.
+ * customers/{uid}/payments/{paymentId} is written only by the Stripe webhook
+ * (functions/stripe.js, which replaced the firestore-stripe-payments
+ * extension; clients have read-only access), so the uid in the path,
+ * `status`, `amount_received`, `currency` and `created` are Stripe's.
+ *
+ * Checkouts are created server-side by createCheckout: it prices the plan from
+ * admin-controlled data (products/{id}/prices, coupons, the customer's own
+ * server-written purchases), creates the Stripe Checkout, writes the
+ * checkout_sessions doc with its url, and saves that price as a quote in
+ * checkoutQuotes/{checkoutSessionId} (no client access). activatePayment then
+ * checks the payment against the quote, so a price raise, coupon change or plan
+ * deactivation while the customer is on the Checkout page doesn't matter.
+ *
+ * Payments without a quote (checkouts the browser created itself, before
+ * createCheckout existed) are re-priced from today's data instead. Their
+ * metadata was written by the customer, so plan / coupon codes in it are only
+ * claims, and the payment is activated only if Stripe actually received at
+ * least that amount in CAD.
  */
 
 const CURRENCY = "cad";
 // Pricing.js rounds the charge to cents; allow one cent of slack.
 const AMOUNT_TOLERANCE_CENTS = 1;
 const MAX_METADATA_ID_LENGTH = 200;
+// Stripe's minimum charge in CAD.
+const MIN_CHARGE_CENTS = 50;
+const DEFAULT_SITE_URL = "https://guestpov.ca";
 
 /** An expected, non-retryable activation failure. */
 class ActivationError extends Error {
@@ -149,6 +162,249 @@ function affiliateSale(affiliateDoc, saleAmount, note, createdAt) {
 }
 
 /**
+ * Why a coupon gives no percentage discount at `asOfMs`, or null if it does.
+ * @param {FirebaseFirestore.QueryDocumentSnapshot|null} couponDoc
+ * @param {number} asOfMs
+ * @return {string|null}
+ */
+function couponProblem(couponDoc, asOfMs) {
+  if (!couponDoc) return "Invalid coupon";
+  const coupon = couponDoc.data();
+  if (coupon.active !== true) return "Coupon disabled";
+  if (coupon.type !== "percentage") {
+    return "This coupon can't be used at checkout";
+  }
+  const expires = toMillis(coupon.expiresAt);
+  if (expires !== null && expires <= asOfMs) return "Coupon expired";
+  const value = Number(coupon.value);
+  if (!Number.isFinite(value) || value <= 0 || value > 100) {
+    return "Invalid coupon";
+  }
+  return null;
+}
+
+/**
+ * The amount to charge for `planId`, the way Pricing.js shows it: the plan's
+ * first price, minus a valid percentage coupon, minus the customer's latest
+ * purchase price as upgrade credit.
+ *
+ * @param {FirebaseFirestore.Transaction} tx
+ * @param {FirebaseFirestore.Firestore} db
+ * @param {string} uid
+ * @param {object} opts {planId, couponCode, asOf: Date}
+ * @return {Promise<object>} pricing details (see return statement)
+ */
+async function priceCheckout(tx, db, uid, opts) {
+  const plan = await loadPlan(tx, db, opts.planId);
+  const couponDoc = await findCoupon(tx, db, opts.couponCode);
+  const latestPurchase = await tx.get(
+    db
+      .collection("customers")
+      .doc(uid)
+      .collection("purchases")
+      .orderBy("purchasedAt", "desc")
+      .limit(1),
+  );
+
+  const problem = opts.couponCode ?
+    couponProblem(couponDoc, opts.asOf.getTime()) :
+    null;
+  const discountPercent =
+    opts.couponCode && !problem ? Number(couponDoc.get("value")) : 0;
+  const originalPrice = plan.unitAmount / 100;
+  const discountedPrice =
+    originalPrice - (originalPrice * discountPercent) / 100;
+  const previous = latestPurchase.empty ? null : latestPurchase.docs[0];
+  const currentPlanPrice = previous ?
+    parseFloat(previous.get("price") || 0) || 0 :
+    0;
+  const amountCents = Math.round(
+    Number(Math.max(0, discountedPrice - currentPlanPrice).toFixed(2)) * 100,
+  );
+  return {
+    planName: plan.planName,
+    unitAmount: plan.unitAmount,
+    couponDoc: discountPercent > 0 ? couponDoc : null,
+    couponProblem: problem,
+    discountPercent,
+    discountedPrice,
+    previousPlanId: previous ? previous.get("planId") || null : null,
+    currentPlanPrice,
+    amountCents,
+  };
+}
+
+/**
+ * Create a Stripe checkout for the signed-in customer at a server-computed
+ * price, and save that price as a quote the payment is later checked against.
+ *
+ * The quote is saved first; then `startCheckout` creates the Stripe Checkout
+ * Session (functions/stripe.js), and only then is
+ * customers/{uid}/checkout_sessions/{id} written, already carrying the Stripe
+ * `url` that Pricing.js redirects to. (This used to be done by the Stripe
+ * extension's trigger on that doc.)
+ *
+ * @param {FirebaseFirestore.Firestore} db Admin SDK Firestore
+ * @param {string} uid caller uid (from the callable's auth context)
+ * @param {object} data {planId, couponCode, affiliateCode}
+ * @param {Date=} now defaults to the current time
+ * @param {string=} siteUrl origin for the success / cancel URLs
+ * @param {function(object): Promise<{id: string, url: string}>} startCheckout
+ *     creates the Stripe Checkout Session for {uid, sessionId, session}
+ * @return {Promise<object>} {sessionId, url, amount, planName}
+ */
+async function createCheckout(db, uid, data, now, siteUrl, startCheckout) {
+  now = now || new Date();
+  siteUrl = siteUrl || DEFAULT_SITE_URL;
+  if (typeof startCheckout !== "function") {
+    throw new Error("createCheckout needs a startCheckout function");
+  }
+  const planId = cleanDocId(data && data.planId);
+  const couponCode = cleanString(data && data.couponCode).toUpperCase();
+  const affiliateCode = cleanString(data && data.affiliateCode).toUpperCase();
+  if (!planId) throw new ActivationError("invalid-argument", "Missing plan");
+
+  const sessionRef = db
+    .collection("customers")
+    .doc(uid)
+    .collection("checkout_sessions")
+    .doc();
+  const sessionId = sessionRef.id;
+  const quoteRef = db.collection("checkoutQuotes").doc(sessionId);
+
+  const quoted = await db.runTransaction(async (tx) => {
+    const price = await priceCheckout(tx, db, uid, {
+      planId,
+      couponCode,
+      asOf: now,
+    }).catch((err) => {
+      if (err instanceof ActivationError) {
+        throw new ActivationError("not-found", "This plan is not available");
+      }
+      throw err;
+    });
+
+    if (price.couponProblem) {
+      throw new ActivationError("failed-precondition", price.couponProblem);
+    }
+    if (price.previousPlanId === planId) {
+      throw new ActivationError(
+        "failed-precondition",
+        "You are already subscribed to this plan.",
+      );
+    }
+    const downgrade = price.discountedPrice < price.currentPlanPrice;
+    if (price.previousPlanId && downgrade) {
+      throw new ActivationError(
+        "failed-precondition",
+        "Downgrades are not supported.",
+      );
+    }
+    if (price.amountCents < MIN_CHARGE_CENTS) {
+      throw new ActivationError(
+        "failed-precondition",
+        "This amount is too small to charge. Please contact support.",
+      );
+    }
+
+    const upgrade = Boolean(price.previousPlanId);
+    const couponId = price.couponDoc ? price.couponDoc.id : null;
+    const appliedCode = price.couponDoc ? price.couponDoc.get("code") : "";
+
+    tx.set(quoteRef, {
+      uid,
+      checkoutSessionId: sessionId,
+      planId,
+      planName: price.planName,
+      unitAmount: price.unitAmount,
+      discountPercent: price.discountPercent,
+      couponId,
+      couponCode: appliedCode || null,
+      upgradeCreditCents: Math.round(price.currentPlanPrice * 100),
+      previousPlanId: price.previousPlanId,
+      amountCents: price.amountCents,
+      currency: CURRENCY,
+      affiliateCode: affiliateCode || null,
+      createdAt: now,
+      paymentId: null,
+    });
+
+    const session = {
+      sessionId,
+      mode: "payment",
+      automatic_tax: {enabled: true},
+      success_url: `${siteUrl}/success?session_id=${sessionId}`,
+      cancel_url: `${siteUrl}/cancel`,
+      createdAt: now,
+      line_items: [
+        {
+          price_data: {
+            currency: CURRENCY,
+            product_data: {
+              name: upgrade ?
+                `Upgrade to ${price.planName}` :
+                `${price.planName}`,
+            },
+            unit_amount: price.amountCents,
+          },
+          quantity: 1,
+        },
+      ],
+      // Copied by Stripe onto the payment. Informational: activatePayment
+      // uses only checkoutSessionId, to find the quote.
+      metadata: {
+        checkoutSessionId: sessionId,
+        userId: uid,
+        planId,
+        planName: price.planName,
+        chargedAmount: (price.amountCents / 100).toFixed(2),
+        couponCode: appliedCode,
+        affiliateCode,
+        upgrade: upgrade ? "true" : "false",
+        oldPlanId: price.previousPlanId || "",
+      },
+    };
+
+    return {
+      session,
+      amount: price.amountCents / 100,
+      planName: price.planName,
+    };
+  });
+
+  let stripeSession;
+  try {
+    stripeSession = await startCheckout({
+      uid,
+      sessionId,
+      session: quoted.session,
+    });
+  } catch (err) {
+    // No Checkout exists, so the quote can never be paid; don't keep it.
+    await quoteRef.delete().catch(() => {});
+    throw err;
+  }
+
+  // Same fields the extension added: client, the Stripe session id (cs_…)
+  // in `sessionId`, url and created. The doc id stays our own session id
+  // (the one in success_url and metadata.checkoutSessionId).
+  await sessionRef.set({
+    ...quoted.session,
+    client: "web",
+    sessionId: stripeSession.id,
+    url: stripeSession.url,
+    created: now,
+  });
+
+  return {
+    sessionId,
+    url: stripeSession.url,
+    amount: quoted.amount,
+    planName: quoted.planName,
+  };
+}
+
+/**
  * Whether a write to customers/{uid}/payments/{id} is the payment becoming
  * succeeded. Later writes to an already-succeeded payment (the extension
  * re-syncs it on refunds and other Stripe events) must not activate it again:
@@ -184,9 +440,6 @@ async function activatePayment(db, admin, uid, paymentId, payment, now) {
   }
 
   const metadata = payment.metadata || {};
-  const planId = cleanDocId(metadata.planId);
-  const couponCode = cleanString(metadata.couponCode).toUpperCase();
-  const affiliateCode = cleanString(metadata.affiliateCode);
   const checkoutSessionId = cleanDocId(metadata.checkoutSessionId);
 
   const activationRef = db.collection("paymentActivations").doc(paymentId);
@@ -196,6 +449,9 @@ async function activatePayment(db, admin, uid, paymentId, payment, now) {
   const saleRef = db.collection("affiliateSales").doc(`sale_${paymentId}`);
   const sessionRef = checkoutSessionId ?
     customerRef.collection("checkout_sessions").doc(checkoutSessionId) :
+    null;
+  const quoteRef = checkoutSessionId ?
+    db.collection("checkoutQuotes").doc(checkoutSessionId) :
     null;
 
   const amountReceived = Number(
@@ -213,15 +469,34 @@ async function activatePayment(db, admin, uid, paymentId, payment, now) {
     if (activationSnap.exists) {
       return {status: "duplicate", reason: activationSnap.get("status")};
     }
+    const quoteSnap = quoteRef ? await tx.get(quoteRef) : null;
+    const quote = quoteSnap && quoteSnap.exists ? quoteSnap.data() : null;
+
+    // What is being activated. From the quote when there is one, otherwise
+    // from the (customer-written) metadata of a browser-created checkout.
+    const order = quote ?
+      {
+        source: "quote",
+        planId: cleanDocId(quote.planId),
+        couponCode: quote.couponCode || "",
+        affiliateCode: cleanString(quote.affiliateCode),
+      } :
+      {
+        source: "repriced",
+        planId: cleanDocId(metadata.planId),
+        couponCode: cleanString(metadata.couponCode).toUpperCase(),
+        affiliateCode: cleanString(metadata.affiliateCode),
+      };
 
     const record = (status, extra) => {
       tx.set(activationRef, {
         uid,
         paymentId,
         status,
-        planId: planId || null,
-        couponCode: couponCode || null,
-        affiliateCode: affiliateCode || null,
+        source: order.source,
+        planId: order.planId || null,
+        couponCode: order.couponCode || null,
+        affiliateCode: order.affiliateCode || null,
         checkoutSessionId: checkoutSessionId || null,
         amountReceived: Number.isFinite(amountReceived) ? amountReceived : null,
         currency: currency || null,
@@ -231,8 +506,17 @@ async function activatePayment(db, admin, uid, paymentId, payment, now) {
     };
 
     try {
-      if (!planId) {
-        throw new ActivationError("no-plan", "Payment metadata has no planId");
+      if (quote && quote.uid !== uid) {
+        throw new ActivationError("quote-mismatch", "Quote is for another uid");
+      }
+      if (quote && quote.paymentId && quote.paymentId !== paymentId) {
+        throw new ActivationError(
+          "quote-used",
+          `Quote already used by ${quote.paymentId}`,
+        );
+      }
+      if (!order.planId) {
+        throw new ActivationError("no-plan", "Payment has no planId");
       }
       if (currency !== CURRENCY) {
         throw new ActivationError(
@@ -244,52 +528,52 @@ async function activatePayment(db, admin, uid, paymentId, payment, now) {
         throw new ActivationError("no-amount", "Payment has no amount");
       }
 
-      const plan = await loadPlan(tx, db, planId);
-      const couponDoc = await findCoupon(tx, db, couponCode);
-      const affiliateDoc = await findActiveAffiliate(tx, db, affiliateCode);
-      const latestPurchase = await tx.get(
-        customerRef
-          .collection("purchases")
-          .orderBy("purchasedAt", "desc")
-          .limit(1),
+      // `expected` = {planName, amountCents, couponRef, previousPlanId}
+      let expected;
+      if (quote) {
+        // Honour the quoted price even if the plan, its price or the coupon
+        // changed since the checkout was created.
+        const couponSnap = quote.couponId ?
+          await tx.get(db.collection("coupons").doc(quote.couponId)) :
+          null;
+        expected = {
+          planName: quote.planName || order.planId,
+          amountCents: Number(quote.amountCents),
+          couponRef: couponSnap && couponSnap.exists ? couponSnap.ref : null,
+          appliedCode: quote.couponCode || null,
+          previousPlanId: quote.previousPlanId || null,
+        };
+        if (!Number.isFinite(expected.amountCents)) {
+          throw new ActivationError("bad-quote", "Quote has no amount");
+        }
+      } else {
+        // A percentage coupon only counts if it was valid when Stripe created
+        // the payment.
+        const price = await priceCheckout(tx, db, uid, {
+          planId: order.planId,
+          couponCode: order.couponCode,
+          asOf: paidAt,
+        });
+        expected = {
+          planName: price.planName,
+          amountCents: price.amountCents,
+          couponRef: price.couponDoc ? price.couponDoc.ref : null,
+          appliedCode: price.couponDoc ? price.couponDoc.get("code") : null,
+          previousPlanId: price.previousPlanId,
+        };
+      }
+      const affiliateDoc = await findActiveAffiliate(
+        tx,
+        db,
+        order.affiliateCode,
       );
       const sessionSnap = sessionRef ? await tx.get(sessionRef) : null;
 
-      // ── expected charge, mirroring Pricing.js handleCheckout ──
-      // A percentage coupon only counts if it was valid when Stripe created
-      // the payment.
-      let discountPercent = 0;
-      if (couponDoc) {
-        const coupon = couponDoc.data();
-        const expires = toMillis(coupon.expiresAt);
-        const value = Number(coupon.value);
-        if (
-          coupon.active === true &&
-          coupon.type === "percentage" &&
-          (expires === null || expires > paidAt.getTime()) &&
-          Number.isFinite(value) &&
-          value > 0 &&
-          value <= 100
-        ) {
-          discountPercent = value;
-        }
-      }
-      const originalPrice = plan.unitAmount / 100;
-      const discountedPrice =
-        originalPrice - (originalPrice * discountPercent) / 100;
-      const previous = latestPurchase.empty ? null : latestPurchase.docs[0];
-      const currentPlanPrice = previous ?
-        parseFloat(previous.get("price") || 0) || 0 :
-        0;
-      const expectedCents = Math.round(
-        Number(Math.max(0, discountedPrice - currentPlanPrice).toFixed(2)) *
-          100,
-      );
-
-      if (amountReceived + AMOUNT_TOLERANCE_CENTS < expectedCents) {
+      if (amountReceived + AMOUNT_TOLERANCE_CENTS < expected.amountCents) {
         throw new ActivationError(
           "underpaid",
-          `Received ${amountReceived} ${currency}, expected ${expectedCents}`,
+          `Received ${amountReceived} ${currency}, ` +
+            `expected ${expected.amountCents}`,
         );
       }
 
@@ -298,16 +582,15 @@ async function activatePayment(db, admin, uid, paymentId, payment, now) {
       // the admin dashboard sums it as revenue and Pricing.js uses it as the
       // upgrade credit. amount_received may also include tax, so it is stored
       // separately as amountPaid.
-      const price = expectedCents / 100;
+      const price = expected.amountCents / 100;
       const subscriptionEndDate = new Date(now);
       subscriptionEndDate.setFullYear(subscriptionEndDate.getFullYear() + 1);
-      const appliedCoupon = discountPercent > 0 ? couponDoc : null;
 
       tx.set(
         userRef,
         {
-          planId,
-          planName: plan.planName,
+          planId: order.planId,
+          planName: expected.planName,
           price,
           subscribedOn: now,
           subscriptionEndDate,
@@ -317,28 +600,31 @@ async function activatePayment(db, admin, uid, paymentId, payment, now) {
       );
 
       tx.set(purchaseRef, {
-        planId,
-        planName: plan.planName,
+        planId: order.planId,
+        planName: expected.planName,
         price,
         amountPaid: amountReceived / 100,
         currency,
         purchasedAt: now,
         subscriptionEndDate,
-        previousPlanId: previous ? previous.get("planId") || null : null,
+        previousPlanId: expected.previousPlanId,
         status: "active",
-        couponCode: appliedCoupon ? appliedCoupon.get("code") : null,
+        couponCode: expected.appliedCode,
         paymentId,
         checkoutSessionId: checkoutSessionId || null,
       });
 
-      if (appliedCoupon) {
-        tx.update(appliedCoupon.ref, {
+      if (expected.couponRef) {
+        tx.update(expected.couponRef, {
           usedCount: admin.firestore.FieldValue.increment(1),
         });
       }
 
       if (affiliateDoc) {
-        tx.set(saleRef, affiliateSale(affiliateDoc, price, plan.planName, now));
+        tx.set(
+          saleRef,
+          affiliateSale(affiliateDoc, price, expected.planName, now),
+        );
       }
 
       if (sessionSnap && sessionSnap.exists) {
@@ -349,16 +635,20 @@ async function activatePayment(db, admin, uid, paymentId, payment, now) {
         });
       }
 
+      if (quote) {
+        tx.update(quoteRef, {paymentId, usedAt: now});
+      }
+
       record("activated", {
-        expectedAmount: expectedCents,
+        expectedAmount: expected.amountCents,
         price,
         purchaseId: paymentId,
       });
-      return {status: "activated"};
+      return {status: "activated", source: order.source};
     } catch (err) {
       if (!(err instanceof ActivationError)) throw err; // retried
       record("rejected", {reason: err.code, detail: err.message});
-      return {status: "rejected", reason: err.code};
+      return {status: "rejected", reason: err.code, source: order.source};
     }
   });
 }
@@ -460,6 +750,7 @@ async function redeemGiftCoupon(db, admin, uid, data, now) {
 module.exports = {
   ActivationError,
   activatePayment,
+  createCheckout,
   becameSucceeded,
   redeemGiftCoupon,
 };
