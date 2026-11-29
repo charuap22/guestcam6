@@ -139,6 +139,11 @@ const CreateEvent = () => {
       setIsPending(false);
       return;
     }
+    if (!thumbnail) {
+      setError("Please select an event image.");
+      setIsPending(false);
+      return;
+    }
 
     try {
       if (eventExists) {
@@ -223,6 +228,7 @@ const CreateEvent = () => {
         
       } else {
         setError("Please select an event image.");
+        setIsPending(false);
       }
     } catch (err) {
       setIsPending(false);
