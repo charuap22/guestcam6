@@ -19,6 +19,14 @@ import {
   Tooltip,
   Input,
   useToast,
+  Modal,
+  ModalOverlay,
+  ModalContent,
+  ModalHeader,
+  ModalBody,
+  ModalFooter,
+  ModalCloseButton,
+  Divider,
 } from "@chakra-ui/react";
 import {
   projectFirestore,
@@ -56,6 +64,11 @@ export default function GuestPovPricing() {
   const [referralCode, setReferralCodeInput] = useState("");
   const [referral, setReferral] = useState(null);
   const [referralLoading, setReferralLoading] = useState(false);
+
+  // Checkout box: opens when a plan is chosen; codes are entered there.
+  const [checkoutPlan, setCheckoutPlan] = useState(null);
+  const [couponError, setCouponError] = useState("");
+  const [referralError, setReferralError] = useState("");
 
   const toast = useToast();
   const history = useHistory();
@@ -174,134 +187,119 @@ export default function GuestPovPricing() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Checks a referral code. Shows a message in the checkout box and returns
+  // the affiliate, or null if the code can't be used.
   const applyReferral = async (codeOverride) => {
-    const code = (codeOverride || referralCode).trim();
+    const code = (codeOverride || referralCode).trim().toUpperCase();
+    setReferralError("");
 
-    if (!code) return;
+    if (!code) {
+      setReferral(null);
+      return null;
+    }
 
     try {
       setReferralLoading(true);
 
       const snapshot = await projectFirestore
         .collection("affiliates")
-        .where("code", "==", code.toUpperCase())
+        .where("code", "==", code)
         .limit(1)
         .get();
 
       if (snapshot.empty) {
         setReferral(null);
-
-        toast({
-          title: "Invalid referral code",
-          status: "error",
-        });
-
-        return;
+        setReferralError("We couldn't find this referral code.");
+        return null;
       }
 
       const affiliateData = { id: snapshot.docs[0].id, ...snapshot.docs[0].data() };
 
       if (!affiliateData.active) {
         setReferral(null);
-
-        toast({
-          title: "This referral code is no longer active",
-          status: "error",
-        });
-
-        return;
+        setReferralError("This referral code is no longer active.");
+        return null;
       }
 
       setReferral(affiliateData);
+      setReferralCodeInput(affiliateData.code);
       setReferralCode(affiliateData.code);
-
-      toast({
-        title: `Referral applied: ${affiliateData.name}`,
-        status: "success",
-      });
+      return affiliateData;
     } catch (err) {
       console.error(err);
-
-      toast({
-        title: "Failed to apply referral code",
-        status: "error",
-      });
+      setReferral(null);
+      setReferralError("Couldn't check the referral code. Please try again.");
+      return null;
     } finally {
       setReferralLoading(false);
     }
   };
 
-  const applyCoupon = async () => {
-    if (!couponCode.trim()) return;
+  // Checks a discount code. Shows a message in the checkout box and returns
+  // the coupon, or null if the code can't be used. The server checks it
+  // again when the checkout starts.
+  const applyCoupon = async (codeOverride) => {
+    const code = (codeOverride || couponCode).trim().toUpperCase();
+    setCouponError("");
+
+    if (!code) {
+      setCoupon(null);
+      return null;
+    }
 
     try {
       setCouponLoading(true);
 
       const snapshot = await projectFirestore
         .collection("coupons")
-        .where("code", "==", couponCode.toUpperCase())
+        .where("code", "==", code)
         .limit(1)
         .get();
 
       if (snapshot.empty) {
         setCoupon(null);
-
-        toast({
-          title: "Invalid coupon",
-          status: "error",
-        });
-
-        return;
+        setCouponError("This discount code isn't valid.");
+        return null;
       }
 
       const couponData = snapshot.docs[0].data();
 
       if (!couponData.active) {
-        toast({
-          title: "Coupon disabled",
-          status: "error",
-        });
-        return;
+        setCoupon(null);
+        setCouponError("This discount code is disabled.");
+        return null;
       }
 
       if (couponData.expiresAt && couponData.expiresAt.toDate() < new Date()) {
-        toast({
-          title: "Coupon expired",
-          status: "error",
-        });
-        return;
+        setCoupon(null);
+        setCouponError("This discount code has expired.");
+        return null;
       }
 
       setCoupon(couponData);
-
-      if (couponData.type === "free_plan") {
-        toast({
-          title: "Gift Package Applied",
-          status: "success",
-        });
-      } else {
-        toast({
-          title: `${couponData.value}% discount applied`,
-          status: "success",
-        });
-      }
+      return couponData;
     } catch (err) {
       console.error(err);
-
-      toast({
-        title: "Failed to apply coupon",
-        status: "error",
-      });
+      setCoupon(null);
+      setCouponError("Couldn't check the discount code. Please try again.");
+      return null;
     } finally {
       setCouponLoading(false);
     }
   };
-  const activateGiftPlan = async (plan) => {
+
+  const removeCoupon = () => {
+    setCoupon(null);
+    setCouponCode("");
+    setCouponError("");
+  };
+
+  const activateGiftPlan = async (plan, giftCoupon, affiliateCode) => {
     const user = projectAuth.currentUser;
 
     if (!user) return;
 
-    if (!coupon?.code) return;
+    if (!giftCoupon?.code) return;
 
     try {
       setLoadingPlan(plan.id);
@@ -310,9 +308,9 @@ export default function GuestPovPricing() {
       // counted server-side (functions/activation.js redeemGiftCoupon).
       const redeem = projectFunctions.httpsCallable("redeemGiftCoupon");
       const { data } = await redeem({
-        code: coupon.code,
+        code: giftCoupon.code,
         planId: plan.id,
-        affiliateCode: referral?.code || getReferralCode() || "",
+        affiliateCode: affiliateCode || "",
       });
 
       // Update local state immediately
@@ -356,12 +354,85 @@ export default function GuestPovPricing() {
     }
   };
 
+  // What the checkout box shows for a plan with the current discount code.
+  // Same arithmetic the server uses (functions/activation.js priceCheckout);
+  // the server's price is the one that counts.
+  const priceSummary = (plan, couponData = coupon) => {
+    const original = Number(plan?.prices?.[0]?.unit_amount || 0) / 100;
+    const percent =
+      couponData?.type === "percentage" ? Number(couponData.value) || 0 : 0;
+    const discount = Math.round(original * percent) / 100;
+    const afterDiscount = original - discount;
+    const credit = currentSubscription?.planId
+      ? parseFloat(currentSubscription.price || 0) || 0
+      : 0;
+    return {
+      original,
+      percent,
+      discount,
+      credit,
+      total: Math.max(0, afterDiscount - credit),
+      isDowngrade: !!currentSubscription?.planId && afterDiscount < credit,
+    };
+  };
+
+  const formatCad = (n) => `$${Number(n || 0).toFixed(2)}`;
+
+  const openCheckout = (plan) => {
+    setCouponError("");
+    setReferralError("");
+    setCheckoutPlan(plan);
+  };
+
+  const closeCheckout = () => {
+    if (loadingPlan) return; // don't close while redirecting
+    setCheckoutPlan(null);
+  };
+
+  // "Continue" in the checkout box: checks any code typed but not applied,
+  // then either activates a gift package or goes to Stripe.
+  const confirmCheckout = async () => {
+    const plan = checkoutPlan;
+    if (!plan) return;
+
+    const typedCoupon = couponCode.trim().toUpperCase();
+    let couponData = coupon;
+    if (typedCoupon && typedCoupon !== coupon?.code) {
+      couponData = await applyCoupon(typedCoupon);
+      if (!couponData) return;
+    } else if (!typedCoupon) {
+      couponData = null;
+    }
+
+    const typedReferral = referralCode.trim().toUpperCase();
+    let affiliateCode = "";
+    if (typedReferral) {
+      if (typedReferral === referral?.code) {
+        affiliateCode = referral.code;
+      } else {
+        const affiliate = await applyReferral(typedReferral);
+        if (!affiliate) return;
+        affiliateCode = affiliate.code;
+      }
+    }
+
+    if (couponData?.type === "free_plan") {
+      await activateGiftPlan(plan, couponData, affiliateCode);
+    } else {
+      await handleCheckout(
+        projectAuth.currentUser,
+        plan.id,
+        couponData,
+        affiliateCode,
+      );
+    }
+  };
+
   const handleCheckout = async (
     user,
-    priceId,
     productKey,
-    price,
     couponData = null,
+    affiliateCode = "",
   ) => {
     if (!user || !user.uid) {
       toast({
@@ -374,13 +445,7 @@ export default function GuestPovPricing() {
     }
 
     const newPlan = plans.find((p) => p.id === productKey);
-    const originalPrice = newPlan?.prices?.[0]?.unit_amount / 100 || 0;
-
-    const discountedPrice =
-      coupon?.type === "percentage"
-        ? originalPrice - (originalPrice * coupon.value) / 100
-        : originalPrice;
-    const currentPlanPrice = parseFloat(currentSubscription?.price || 0);
+    const summary = priceSummary(newPlan, couponData);
 
     if (currentSubscription?.planId === productKey) {
       toast({
@@ -391,7 +456,7 @@ export default function GuestPovPricing() {
       return;
     }
 
-    if (currentSubscription && discountedPrice < currentPlanPrice) {
+    if (summary.isDowngrade) {
       toast({
         title: "Downgrade not allowed",
         description: "Downgrades are not supported.",
@@ -400,19 +465,9 @@ export default function GuestPovPricing() {
       return;
     }
 
-    const extraAmount = Math.max(0, discountedPrice - currentPlanPrice).toFixed(
-      2,
-    );
-    if (currentSubscription && currentSubscription.planId) {
-      const confirmUpgrade = window.confirm(
-        `Upgrading: You will be charged an additional $${extraAmount}. Continue?`,
-      );
-      if (!confirmUpgrade) return;
-    }
-
     setLoadingPlan(productKey);
     try {
-      // The server prices the plan, writes the checkout session and saves the
+      // The server prices the plan, creates the Stripe Checkout and saves the
       // price as a quote the payment is later checked against
       // (functions/activation.js createCheckout). The checks above are only
       // for a quick answer in the UI; the server repeats them.
@@ -420,10 +475,15 @@ export default function GuestPovPricing() {
       const { data } = await startCheckout({
         planId: productKey,
         couponCode: couponData?.code || "",
-        affiliateCode: referral?.code || getReferralCode() || "",
+        affiliateCode: affiliateCode || "",
       });
 
-      // The Stripe extension adds `url` (or `error`) to the session doc.
+      if (data?.url) {
+        window.location.assign(data.url);
+        return;
+      }
+
+      // Fallback: read the url from the session doc createCheckout wrote.
       const sessionRef = projectFirestore
         .collection("customers")
         .doc(user.uid)
@@ -536,85 +596,11 @@ export default function GuestPovPricing() {
             </Text>
           </VStack>
 
-          <Flex justify="center" gap={3} mb={8} wrap="wrap">
-            <Input
-              maxW="250px"
-              placeholder="Coupon Code"
-              value={couponCode}
-              onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
-            />
+          <Text color="gray.500" fontSize="sm" textAlign="center" mt={-6} mb={4}>
+            Have a discount, gift or referral code? You can enter it at
+            checkout after choosing a plan.
+          </Text>
 
-            <Button
-              onClick={applyCoupon}
-              isLoading={couponLoading}
-              bg={accentGold}
-              color="white"
-            >
-              Apply Coupon
-            </Button>
-          </Flex>
-
-          <Flex justify="center" gap={3} mb={8} wrap="wrap">
-            <Input
-              maxW="250px"
-              placeholder="Referral Code"
-              value={referralCode}
-              onChange={(e) => setReferralCodeInput(e.target.value.toUpperCase())}
-            />
-
-            <Button
-              onClick={() => applyReferral()}
-              isLoading={referralLoading}
-              bg={accentGold}
-              color="white"
-            >
-              Apply Referral
-            </Button>
-          </Flex>
-
-          {referral && (
-            <Box
-              bg="green.50"
-              border="1px solid"
-              borderColor="green.200"
-              p={3}
-              borderRadius="md"
-              textAlign="center"
-              mb={6}
-            >
-              ✅ Referral Applied: {referral.name} ({referral.code})
-            </Box>
-          )}
-
-          {coupon?.type === "percentage" && (
-            <Box
-              bg="green.50"
-              border="1px solid"
-              borderColor="green.200"
-              p={3}
-              borderRadius="md"
-              textAlign="center"
-              mb={6}
-            >
-              🎉 Coupon Applied: {coupon.code} ({coupon.value}% OFF)
-            </Box>
-          )}
-
-          {coupon?.type === "free_plan" && (
-            <Box
-              bg="green.50"
-              border="1px solid"
-              borderColor="green.200"
-              p={3}
-              borderRadius="md"
-              textAlign="center"
-              mb={6}
-            >
-              🎁 Gift Package Applied
-              <br />
-              This package will be activated free of charge.
-            </Box>
-          )}
           {/* Pricing Grid */}
           <Stack
             direction={{ base: "column", md: "row" }}
@@ -625,11 +611,10 @@ export default function GuestPovPricing() {
               const priceObj = plan.prices?.[0];
               const originalPrice = priceObj ? priceObj.unit_amount / 100 : 0;
 
-              const discountedPrice = coupon
-                ? originalPrice - (originalPrice * coupon.value) / 100
-                : originalPrice;
-
-              const amount = discountedPrice.toFixed(0);
+              // Cards show the list price; discounts appear in the checkout box.
+              const amount = Number.isInteger(originalPrice)
+                ? originalPrice.toFixed(0)
+                : originalPrice.toFixed(2);
 
               const featureEntries = Object.entries(plan.metadata || {})
                 .filter(([k]) => k.startsWith("feature_"))
@@ -754,16 +739,6 @@ export default function GuestPovPricing() {
 
                     <HStack align="baseline" spacing={1}>
                       <VStack align="start" spacing={0}>
-                        {coupon && (
-                          <Text
-                            textDecoration="line-through"
-                            color="gray.500"
-                            fontSize="lg"
-                          >
-                            ${originalPrice}
-                          </Text>
-                        )}
-
                         <Text
                           fontSize={{ base: "3xl", md: "4xl" }}
                           fontWeight={900}
@@ -915,19 +890,7 @@ export default function GuestPovPricing() {
                             }}
                             transition="all 0.3s ease"
                             isDisabled={isCurrentPlan || isDowngrade}
-                            onClick={() => {
-                              if (coupon?.type === "free_plan") {
-                                activateGiftPlan(plan);
-                              } else {
-                                handleCheckout(
-                                  projectAuth.currentUser,
-                                  priceObj?.id,
-                                  plan.id,
-                                  amount,
-                                  coupon,
-                                );
-                              }
-                            }}
+                            onClick={() => openCheckout(plan)}
                             isLoading={loadingPlan === plan.id}
                           >
                             {loadingPlan === plan.id
@@ -955,6 +918,226 @@ export default function GuestPovPricing() {
           </Text>
         </Flex>
       </Box>
+
+      {/* Checkout box: discount / gift and referral codes are entered here */}
+      <Modal
+        isOpen={!!checkoutPlan}
+        onClose={closeCheckout}
+        isCentered
+        size="md"
+        closeOnOverlayClick={!loadingPlan}
+      >
+        <ModalOverlay />
+        <ModalContent mx={4} borderRadius="20px">
+          <ModalHeader pb={1}>
+            {currentSubscription?.planId ? "Upgrade to " : "Checkout: "}
+            {checkoutPlan?.name}
+          </ModalHeader>
+          <ModalCloseButton isDisabled={!!loadingPlan} />
+          {checkoutPlan &&
+            (() => {
+              const summary = priceSummary(checkoutPlan);
+              const isGift = coupon?.type === "free_plan";
+              return (
+                <>
+                  <ModalBody>
+                    <VStack align="stretch" spacing={5}>
+                      {/* Price summary */}
+                      <VStack
+                        align="stretch"
+                        spacing={2}
+                        bg="gray.50"
+                        borderRadius="md"
+                        p={4}
+                        fontSize="sm"
+                      >
+                        <Flex justify="space-between">
+                          <Text color="gray.600">{checkoutPlan.name} plan</Text>
+                          <Text>{formatCad(summary.original)}</Text>
+                        </Flex>
+                        {isGift ? (
+                          <Flex justify="space-between" color="green.600">
+                            <Text>Gift package ({coupon.code})</Text>
+                            <Text>−{formatCad(summary.original)}</Text>
+                          </Flex>
+                        ) : (
+                          summary.discount > 0 && (
+                            <Flex justify="space-between" color="green.600">
+                              <Text>
+                                Discount ({coupon.code}, {summary.percent}% off)
+                              </Text>
+                              <Text>−{formatCad(summary.discount)}</Text>
+                            </Flex>
+                          )
+                        )}
+                        {!isGift && summary.credit > 0 && (
+                          <Flex justify="space-between" color="gray.600">
+                            <Text>Credit for your current plan</Text>
+                            <Text>−{formatCad(summary.credit)}</Text>
+                          </Flex>
+                        )}
+                        <Divider />
+                        <Flex justify="space-between" fontWeight="700" fontSize="md">
+                          <Text>Total</Text>
+                          <Text>
+                            {isGift ? "Free" : `${formatCad(summary.total)} CAD`}
+                          </Text>
+                        </Flex>
+                        {!isGift && (
+                          <Text color="gray.500" fontSize="xs">
+                            Tax, if any, is added on the payment page.
+                          </Text>
+                        )}
+                      </VStack>
+
+                      {/* Discount / gift code */}
+                      <Box>
+                        <Text fontWeight="600" fontSize="sm" mb={2}>
+                          Discount or gift code
+                        </Text>
+                        {coupon ? (
+                          <Flex
+                            justify="space-between"
+                            align="center"
+                            bg="green.50"
+                            border="1px solid"
+                            borderColor="green.200"
+                            borderRadius="md"
+                            px={3}
+                            py={2}
+                            fontSize="sm"
+                          >
+                            <Text>
+                              {coupon.code} applied
+                              {isGift
+                                ? ": this package is free"
+                                : `: ${coupon.value}% off`}
+                            </Text>
+                            <Button
+                              size="xs"
+                              variant="link"
+                              onClick={removeCoupon}
+                              isDisabled={!!loadingPlan}
+                            >
+                              Remove
+                            </Button>
+                          </Flex>
+                        ) : (
+                          <HStack>
+                            <Input
+                              id="checkout-coupon"
+                              placeholder="Enter code"
+                              value={couponCode}
+                              onChange={(e) => {
+                                setCouponCode(e.target.value.toUpperCase());
+                                setCouponError("");
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") applyCoupon();
+                              }}
+                            />
+                            <Button
+                              onClick={() => applyCoupon()}
+                              isLoading={couponLoading}
+                              isDisabled={!couponCode.trim()}
+                              variant="outline"
+                            >
+                              Apply
+                            </Button>
+                          </HStack>
+                        )}
+                        {couponError && (
+                          <Text color="red.500" fontSize="sm" mt={1}>
+                            {couponError}
+                          </Text>
+                        )}
+                      </Box>
+
+                      {/* Referral code */}
+                      <Box>
+                        <Text fontWeight="600" fontSize="sm" mb={2}>
+                          Referral code (optional)
+                        </Text>
+                        <HStack>
+                          <Input
+                            id="checkout-referral"
+                            placeholder="Who referred you?"
+                            value={referralCode}
+                            onChange={(e) => {
+                              setReferralCodeInput(e.target.value.toUpperCase());
+                              setReferral(null);
+                              setReferralError("");
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") applyReferral();
+                            }}
+                          />
+                          <Button
+                            onClick={() => applyReferral()}
+                            isLoading={referralLoading}
+                            isDisabled={!referralCode.trim()}
+                            variant="outline"
+                          >
+                            Apply
+                          </Button>
+                        </HStack>
+                        {referral && !referralError && (
+                          <Text color="green.600" fontSize="sm" mt={1}>
+                            Referred by {referral.name}
+                          </Text>
+                        )}
+                        {referralError && (
+                          <Text color="red.500" fontSize="sm" mt={1}>
+                            {referralError}
+                          </Text>
+                        )}
+                      </Box>
+
+                      {!isGift && summary.isDowngrade && (
+                        <Text color="red.500" fontSize="sm">
+                          Downgrades are not supported.
+                        </Text>
+                      )}
+                    </VStack>
+                  </ModalBody>
+
+                  <ModalFooter gap={3}>
+                    <Button
+                      variant="ghost"
+                      onClick={closeCheckout}
+                      isDisabled={!!loadingPlan}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      bg={accentGold}
+                      color="white"
+                      _hover={{ bg: "#b89350" }}
+                      borderRadius="full"
+                      px={6}
+                      onClick={confirmCheckout}
+                      isLoading={
+                        loadingPlan === checkoutPlan.id ||
+                        couponLoading ||
+                        referralLoading
+                      }
+                      loadingText={
+                        loadingPlan === checkoutPlan.id
+                          ? isGift
+                            ? "Activating…"
+                            : "Opening payment…"
+                          : "Checking…"
+                      }
+                      isDisabled={!isGift && summary.isDowngrade}
+                    >
+                      {isGift ? "Activate free package" : "Continue to payment"}
+                    </Button>
+                  </ModalFooter>
+                </>
+              );
+            })()}
+        </ModalContent>
+      </Modal>
     </>
   );
 }
