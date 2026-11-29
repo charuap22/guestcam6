@@ -18,6 +18,7 @@ const {
   handleWebhookRequest,
   stripeCheckoutStarter,
 } = require("./stripe");
+const {AdminError, adminDeleteUser, adminUpdateUser} = require("./admin");
 
 admin.initializeApp();
 
@@ -153,6 +154,74 @@ exports.stripeWebhook = functions
     }
     res.status(out.status).json(out.body);
   });
+
+/**
+ * Runs an admin action and turns its errors into callable errors.
+ * @param {string} name for the log
+ * @param {function(): Promise<object>} action
+ * @return {Promise<object>}
+ */
+async function runAdminAction(name, action) {
+  try {
+    return await action();
+  } catch (err) {
+    if (err instanceof AdminError) {
+      throw new functions.https.HttpsError(err.code, err.message);
+    }
+    functions.logger.error(`${name} failed`, err);
+    throw new functions.https.HttpsError(
+      "internal",
+      "Something went wrong. Please try again.",
+    );
+  }
+}
+
+/**
+ * Admin panel: edit a customer's name / email (login and users doc).
+ * Site admin only (checked inside).
+ */
+exports.adminUpdateUser = functions.https.onCall((data, context) =>
+  runAdminAction("adminUpdateUser", async () => {
+    const result = await adminUpdateUser(
+      {db: admin.firestore(), auth: admin.auth()},
+      context.auth && context.auth.uid,
+      data || {},
+    );
+    functions.logger.info("Admin updated user", {
+      by: context.auth.uid,
+      ...result,
+    });
+    return result;
+  }),
+);
+
+/**
+ * Admin panel: delete a customer (login + users doc), optionally with their
+ * events and all event media. Purchases are kept. Site admin only.
+ */
+exports.adminDeleteUser = functions
+  .runWith({timeoutSeconds: 540, memory: "512MB"})
+  .https.onCall((data, context) =>
+    runAdminAction("adminDeleteUser", async () => {
+      const bucket = admin.storage().bucket();
+      const result = await adminDeleteUser(
+        {
+          db: admin.firestore(),
+          auth: admin.auth(),
+          deleteStoragePrefix: (prefix) =>
+            bucket.deleteFiles({prefix, force: true}),
+        },
+        context.auth && context.auth.uid,
+        data || {},
+      );
+      functions.logger.info("Admin deleted user", {
+        by: context.auth.uid,
+        deleteContent: data && data.deleteContent === true,
+        ...result,
+      });
+      return result;
+    }),
+  );
 
 /**
  * Redeems a 100% gift ("free_plan") coupon for the signed-in user.
