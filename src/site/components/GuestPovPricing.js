@@ -15,7 +15,7 @@ import {
   useColorModeValue,
 } from "@chakra-ui/react";
 import { CheckIcon } from "@chakra-ui/icons";
-import { FaCheckCircle, FaTimesCircle } from "react-icons/fa";
+import { FaCheckCircle } from "react-icons/fa";
 
 export default function GuestPovPricing() {
   // Light/dark support
@@ -183,13 +183,19 @@ export default function GuestPovPricing() {
 
                 {/* FEATURES: preserve DB order and align icon vertically */}
                 <UnorderedList spacing={3} pl={0} styleType="none" w="100%">
+                  {/* Stripe metadata feature_1, feature_2, … in number order;
+                      each value is the line shown. Old flag values ("1") skipped. */}
                   {Object.keys(plan.metadata || {})
-                    .filter((k) => k.startsWith("feature_")) // keep only feature_ keys
+                    .filter((k) => k.startsWith("feature_"))
+                    .filter(
+                      (k) =>
+                        !["1", "true", "yes", ""].includes(
+                          String(plan.metadata[k]).trim().toLowerCase(),
+                        ),
+                    )
+                    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
                     .map((featureKey, idx, arr) => {
-                      const value = plan.metadata?.[featureKey];
-                      const label = featureKey
-                        .replace(/^feature_/, "")
-                        .replace(/_/g, " ");
+                      const label = String(plan.metadata[featureKey]).trim();
                       const isLast = idx === arr.length - 1;
                       return (
                         <ListItem
@@ -215,11 +221,7 @@ export default function GuestPovPricing() {
                             justifyContent="center"
                             flex="0 0 36px"
                           >
-                            <Icon
-                              as={value === "1" ? FaCheckCircle : FaTimesCircle}
-                              color={value === "1" ? accentGold : "red.500"}
-                              boxSize={4}
-                            />
+                            <Icon as={FaCheckCircle} color={accentGold} boxSize={4} />
                           </Box>
 
                           {/* feature text aligned to the icon center */}

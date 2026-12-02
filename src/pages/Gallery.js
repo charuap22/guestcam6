@@ -1,4 +1,8 @@
 // src/pages/Gallery.js
+import { HostAlbumBar } from "../components/EventSwitcher";
+import { useDemoLimit } from "../hooks/useDemoLimit";
+import { useToast } from "@chakra-ui/react";
+import DemoLimitNotice, { demoLimitToast } from "../components/DemoLimitNotice";
 import React, { useState, useEffect, useRef } from "react";
 import { useParams } from "react-router-dom";
 import { useAuthContext } from "../hooks/useAuthContext";
@@ -473,6 +477,10 @@ const tileShadow = "sm";
   const { user } = useAuthContext();
   const { changeEvent } = useEvent();
   const { deleteDocument } = useFirestore("gallery");
+  // Free Demo events: 3 photos (see useDemoLimit / functions/demo.js)
+  const demo = useDemoLimit(id, "gallery");
+  const demoToast = useToast();
+  const isDemoHost = !!user && demo.adminId === user.uid;
 
 
   // -- NOTE: some useDocument hooks return an isPending/isLoading flag; try to capture it.
@@ -759,6 +767,9 @@ if (!eventLoading && !eventDoc) {
       py={{ base: 10, md: 10 }}
       mt={{ base: 20, md: 10 }}
     >
+      {/* Which event / album these photos belong to (hosts) */}
+      <HostAlbumBar eventId={id} px={{ base: 3, md: 8 }} mb={4} />
+
       {/* Top row */}
       <Flex
         px={{ base: 3, md: 8 }}
@@ -1037,6 +1048,19 @@ if (!eventLoading && !eventDoc) {
       />
 
       {allowUpload && (
+        <DemoLimitNotice
+          demo={demo}
+          label="photos"
+          isHost={isDemoHost}
+          position="fixed"
+          bottom={{ base: 20, md: 24 }}
+          left={{ base: 4, md: "auto" }}
+          right={{ base: 4, md: 8 }}
+          maxW={{ md: "380px" }}
+          zIndex={1000}
+        />
+      )}
+      {allowUpload && (
         <Box
           position="fixed"
           bottom={{ base: 4, md: 6 }}
@@ -1044,7 +1068,11 @@ if (!eventLoading && !eventDoc) {
           zIndex={1000}
         >
           <Button
-            onClick={openUpload}
+            onClick={() =>
+              demo.reached
+                ? demoLimitToast(demoToast, demo, "photos", isDemoHost)
+                : openUpload()
+            }
             leftIcon={<AddIcon />}
             bg={primaryBg}
             color={primaryText}

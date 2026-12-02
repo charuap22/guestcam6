@@ -3,11 +3,8 @@ import { coverImageProblem, coverUploadErrorMessage } from "../utils/coverImage"
 import { useState, useEffect, useRef } from "react";
 
 import { useHistory } from "react-router-dom";
-import {
-  projectFirestore,
-  projectStorage,
-  timestamp,
-} from "../firebase/config";
+import { projectStorage, projectFunctions } from "../firebase/config";
+import { useEvent } from "../hooks/useEvent";
 import { useAuthContext } from "../hooks/useAuthContext";
 import {
   Flex,
@@ -35,23 +32,19 @@ import {
 import { IoAddCircleOutline } from "react-icons/io5";
 
 import GetPackageInfo from "../components/GetPackageInfo";
-import { useFirestore } from "../hooks/useFirestore";
-import { usePlan } from "../context/PlanContext";
 //import { v4 as uuidv4 } from "uuid";
-import { FaArrowUp, FaEdit, FaTrash } from "react-icons/fa";
+import { FaArrowUp, FaEdit } from "react-icons/fa";
 import { Select } from "@chakra-ui/react";
 
 const CreateEvent = () => {
-  const { addDocument, deleteDocument } = useFirestore("events");
-  const { currentPlan } = usePlan();
   const { user } = useAuthContext();
+  const { changeEvent } = useEvent();
   const history = useHistory();
   const toast = useToast();
 
-  // 🔹 State for existing event
-  const [eventExists, setEventExists] = useState(false);
+  // 🔹 How many events the package allows / has used (server: getEventAllowance)
   const [loadingCheck, setLoadingCheck] = useState(true);
-  const [eventData, setEventData] = useState(null);
+  const [allowance, setAllowance] = useState(null);
   const [error, setError] = useState(null);
   const [isPending, setIsPending] = useState(false);
   // 🔹 Form fields
@@ -89,32 +82,26 @@ const CreateEvent = () => {
     "Other",
   ];
 
-  // ✅ Check if Admin Already Has an Event
+  // ✅ Check how many events (Main Gallery + albums) the package allows
   useEffect(() => {
     if (!user?.uid) return;
-
-    const checkEventExists = async () => {
-      setLoadingCheck(true);
-      try {
-        const userEventsRef = projectFirestore
-          .collection("events")
-          .where("adminId", "==", user.uid);
-        const snapshot = await userEventsRef.get();
-
-        if (!snapshot.empty) {
-          const eventDoc = snapshot.docs[0];
-          setEventExists(true);
-          setEventData({ id: eventDoc.id, ...eventDoc.data() }); // ✅ Store Firestore ID
-        }
-      } catch (err) {
-        console.error("Error checking event existence:", err);
-      } finally {
-        setLoadingCheck(false);
-      }
+    let cancelled = false;
+    setLoadingCheck(true);
+    projectFunctions
+      .httpsCallable("getEventAllowance")()
+      .then(({ data }) => !cancelled && setAllowance(data))
+      .catch((err) => {
+        console.error("Error checking event allowance:", err);
+        // Let the form show; the server still enforces the limit on create.
+      })
+      .finally(() => !cancelled && setLoadingCheck(false));
+    return () => {
+      cancelled = true;
     };
-
-    checkEventExists();
   }, [user?.uid]);
+
+  const limitReached = allowance && !allowance.canCreate;
+  const creatingAlbum = allowance && allowance.used > 0;
 
   // ✅ Handle Event Creation
   const handleSubmit = async (e) => {
@@ -147,22 +134,6 @@ const CreateEvent = () => {
     }
 
     try {
-      if (eventExists) {
-        setIsPending(false);
-        setError("You can only create 1 event.");
-        return; // Stop execution if an event exists
-      }
-
-      // ✅ Step 2: Proceed with event creation
-      const createdBy = {
-        displayName: user.displayName,
-        photoUrl: user.photoURL,
-        id: user.uid,
-      };
-
-      const adminId = user.uid;
-      const guestList = [];
-
       if (thumbnail) {
         // keep using user.uid folder (matches rules)
         const safeName = `${Date.now()}_${thumbnail.name.replace(/\s+/g, "_")}`;
@@ -177,40 +148,23 @@ const CreateEvent = () => {
           .put(thumbnail, metadata);
         const imageURL = await img.ref.getDownloadURL();
 
-        // ✅ Create event object
-        const event = {
+        // ✅ The server checks the package's event limit and creates the
+        // event (functions/events.js createEvent); owner, plan and dates are
+        // set there.
+        const { data: created } = await projectFunctions.httpsCallable(
+          "createEvent"
+        )({
           category: finalCategory,
-          dateOfEvent: timestamp.fromDate(new Date(dateOfEvent)),
+          dateOfEvent,
           eventName,
           eventPageHeader,
           featureImage: imageURL,
           location,
-          // noOfGuests,
           shareGuestbook,
           sharePictures,
-          siteCloses: timestamp.fromDate(
-            new Date(new Date().setFullYear(new Date().getFullYear() + 1))
-          ),
-          siteStatus: "Live",
           welcomeMessage,
-          guestList,
-          createdBy, // <-- needed for owner access
-          adminId,
-          plan: currentPlan?.Name || "No Plan",
-          amount: currentPlan?.Price || 0,
-          guestBook: [],
-          isPublic: true, // <-- needed for guest access
-        };
-
-        const response = await addDocument(event);
-        if (!response?.id) throw new Error("Failed to save event.");
-
-        // ✅ Save Firestore-generated ID to user document
-        await projectFirestore.collection("users").doc(user.uid).update({
-          eventId: response.id,
         });
-
-        console.log("Event Created & User Updated:", response);
+        changeEvent(created.eventId); // open the new event on the dashboard
         setIsPending(false);
         // setEventExists(true);
         // setEventData({ id: response.id, ...event });
@@ -218,8 +172,10 @@ const CreateEvent = () => {
         setError(null);
         // 🔹 Show success toast
         toast({
-          title: "Event Created",
-          description: "Your event has been successfully created.",
+          title: created.isMainGallery ? "Event Created" : "Album Created",
+          description: created.isMainGallery
+            ? "Your event has been successfully created."
+            : `Album created (${created.used} of ${created.allowed} events used).`,
           status: "success",
           duration: 3000,
           isClosable: true,
@@ -236,53 +192,6 @@ const CreateEvent = () => {
       setError(
         err?.code?.startsWith("storage/") ? coverUploadErrorMessage(err) : err.message,
       );
-    }
-  };
-
-  // ✅ Handle Event Deletion
-  const handleDelete = async (eventId) => {
-    const confirmDelete = window.confirm(
-      "Are you sure you want to delete this event? This action cannot be undone."
-    );
-
-    if (confirmDelete) {
-      setIsPending(true); // ⏳ Show loading state while deleting
-      try {
-        await projectFirestore.collection("events").doc(eventId).delete(); // ✅ Ensure Firestore deletion
-
-        // Wait for Firestore to confirm deletion
-        const checkEvent = await projectFirestore
-          .collection("events")
-          .doc(eventId)
-          .get();
-        if (checkEvent.exists) {
-          throw new Error("Event was not deleted successfully.");
-        }
-
-        toast({
-          title: "Event Deleted",
-          description: "The event has been successfully deleted.",
-          status: "success",
-          duration: 3000,
-          isClosable: true,
-          position: "top-right",
-        });
-
-        // ✅ Only now update the UI
-        setEventExists(false);
-        setEventData(null);
-      } catch (err) {
-        toast({
-          title: "Error",
-          description: err.message || "Failed to delete the event.",
-          status: "error",
-          duration: 3000,
-          isClosable: true,
-          position: "top-right",
-        });
-      } finally {
-        setIsPending(false); // 🔄 Reset loading state
-      }
     }
   };
 
@@ -358,9 +267,9 @@ const CreateEvent = () => {
             {loadingCheck ? (
               <Alert status="info" rounded="lg" boxShadow="md">
                 <AlertIcon />
-                Checking for existing events...
+                Checking your plan...
               </Alert>
-            ) : eventExists && eventData ? (
+            ) : limitReached ? (
               <Box
                 p={6}
                 bg="yellow.50"
@@ -371,30 +280,65 @@ const CreateEvent = () => {
                 textAlign="center"
               >
                 <Heading size="md" color="yellow.800">
-                  You Already Have an Active Event
+                  {allowance.allowed === 0
+                    ? "Choose a plan to create your event"
+                    : "You've used all the events in your plan"}
                 </Heading>
-                <Text fontSize="lg" mt={2} fontWeight="medium">
-                  <b>{eventData.eventName}</b> is your current event.
+                <Text fontSize="md" mt={2}>
+                  {allowance.allowed === 0
+                    ? "Pick a package (or the free demo) on the pricing page first."
+                    : `Your ${allowance.planName || "current"} plan includes ${allowance.allowed} event${
+                        allowance.allowed === 1 ? "" : "s"
+                      } (Main Gallery${
+                        allowance.allowed > 1 ? ` + ${allowance.allowed - 1} albums` : ""
+                      }), and you have ${allowance.used}.`}
                 </Text>
-                <HStack mt={4} justify="center" spacing={4}>
+                {allowance.events?.length > 0 && (
+                  <Stack mt={4} spacing={2} align="center">
+                    {allowance.events.map((ev) => (
+                      <HStack key={ev.id} spacing={3}>
+                        <Text fontWeight="600">
+                          {ev.eventName || "Untitled"}
+                          {ev.isMainGallery ? " (Main Gallery)" : ""}
+                        </Text>
+                        <Button
+                          size="sm"
+                          colorScheme="blue"
+                          leftIcon={<FaEdit />}
+                          onClick={() => history.push(`/edit-event/${ev.id}`)}
+                        >
+                          Edit
+                        </Button>
+                      </HStack>
+                    ))}
+                  </Stack>
+                )}
+                <HStack mt={5} justify="center" spacing={4}>
                   <Button
-                    colorScheme="blue"
-                    leftIcon={<FaEdit />}
-                    onClick={() => history.push(`/edit-event/${eventData.id}`)}
+                    colorScheme="yellow"
+                    onClick={() =>
+                      history.push("/pricing", { allowUpgrade: true })
+                    }
                   >
-                    Edit Event
+                    {allowance.allowed === 0 ? "See plans" : "Upgrade for more albums"}
                   </Button>
-                  <Button
-                    colorScheme="red"
-                    leftIcon={<FaTrash />}
-                    onClick={() => handleDelete(eventData.id)}
-                  >
-                    Delete Event
+                  <Button variant="ghost" onClick={() => history.push("/admin/dashboard")}>
+                    Go to dashboard
                   </Button>
                 </HStack>
               </Box>
             ) : (
               <form onSubmit={handleSubmit}>
+                {allowance && (
+                  <Alert status="info" rounded="md" mb={6}>
+                    <AlertIcon />
+                    {creatingAlbum
+                      ? `You're creating an album: event ${allowance.used + 1} of ${allowance.allowed} on your ${allowance.planName || ""} plan.`
+                      : allowance.allowed > 1
+                        ? `This will be your Main Gallery. Your ${allowance.planName || ""} plan also includes ${allowance.allowed - 1} album${allowance.allowed - 1 === 1 ? "" : "s"}.`
+                        : "This will be your event's Main Gallery."}
+                  </Alert>
+                )}
                 <SimpleGrid columns={{ sm: 1, md: 2 }} spacing={10}>
                   <Box>
                     <FormControl id="Name">

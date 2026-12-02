@@ -388,7 +388,7 @@ for (const mode of loadModes()) {
     });
 
     /* ------------------------------------------------------------------ */
-    describe('events: only real hosts with a plan create; owners cannot touch plan/ownership', () => {
+    describe('events: created only server-side; owners cannot touch plan/ownership', () => {
       // Mirrors the event object built in CreateEvent.js.
       const newEvent = (uid, over = {}) => ({
         category: 'Wedding',
@@ -414,30 +414,13 @@ for (const mode of loadModes()) {
       });
       const as = (uid, token) => env.authenticatedContext(uid, token).firestore();
 
-      it('host with a plan CAN create an event (CreateEvent.js payload)', async () => {
-        await assertSucceeds(addDoc(collection(as('bob'), 'events'), newEvent('bob')));
-      });
-      it('signed-in user without a plan cannot create an event', async () => {
+      it('nobody creates events from the browser, even a host with a plan (createEvent function only)', async () => {
+        await assertFails(addDoc(collection(as('bob'), 'events'), newEvent('bob')));
         await assertFails(addDoc(collection(alice, 'events'), newEvent('alice')));
-        await assertFails(addDoc(collection(newbie, 'events'), newEvent('newbie')));
-      });
-      it('invite-link guest (anonymous sign-in) cannot create an event, even with plan fields', async () => {
+        await assertFails(addDoc(collection(admin, 'events'), newEvent('admin')));
         const anonToken = { firebase: { sign_in_provider: 'anonymous' } };
         await assertFails(addDoc(collection(as('guest1', anonToken), 'events'), newEvent('guest1')));
-        await assertFails(addDoc(collection(as('anonhost', anonToken), 'events'), newEvent('anonhost')));
         await assertFails(addDoc(collection(anon, 'events'), newEvent('nobody')));
-      });
-      it('a planId that points at no product does not count as a plan', async () => {
-        await assertFails(addDoc(collection(as('carl'), 'events'), newEvent('carl')));
-      });
-      it('cannot create an event owned by someone else or with a long-lived site', async () => {
-        const bob = as('bob');
-        await assertFails(addDoc(collection(bob, 'events'), newEvent('bob', { adminId: 'alice' })));
-        await assertFails(addDoc(collection(bob, 'events'), newEvent('bob', { createdBy: { id: 'alice' } })));
-        await assertFails(addDoc(collection(bob, 'events'), newEvent('bob', { ownerId: 'alice' })));
-        await assertFails(addDoc(collection(bob, 'events'), newEvent('bob', {
-          siteCloses: Timestamp.fromMillis(Date.now() + 5 * 365 * 86400000),
-        })));
       });
       it('owner CAN edit content (EditEvent.js), soft-delete (Event.js) and remove guestbook comments', async () => {
         await assertSucceeds(updateDoc(doc(olivia, 'events/e1'), {
@@ -460,6 +443,11 @@ for (const mode of loadModes()) {
         await assertFails(updateDoc(e1, { createdBy: { id: 'alice' } }));
         await assertFails(updateDoc(e1, { siteCloses: Timestamp.fromMillis(Date.now() + 10 * 365 * 86400000) }));
         await assertFails(updateDoc(e1, { createdAt: now() }));
+      });
+      it('owner cannot lift Free Demo limits or change which event is the Main Gallery', async () => {
+        const e1 = doc(olivia, 'events/e1');
+        await assertFails(updateDoc(e1, { demoLimits: { photos: 999, videos: 999, messages: 999 } }));
+        await assertFails(updateDoc(e1, { isMainGallery: false }));
       });
       it('site admin CAN edit details, status, close date and restore an archived event', async () => {
         const e1 = doc(admin, 'events/e1');

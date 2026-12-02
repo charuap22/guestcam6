@@ -346,10 +346,35 @@ async function adminDeleteMedia({db, deleteStorageFile, bucketName}, callerUid,
       eventId: null,
     };
   }
-  const doc = snap.data();
+  const filesDeleted = await deleteMediaDoc(
+    {deleteStorageFile, bucketName},
+    name,
+    ref,
+    snap.data(),
+  );
+  return {
+    deleted: true,
+    collection: name,
+    id,
+    filesDeleted,
+    eventId: snap.get("eventId") || null,
+  };
+}
 
+/**
+ * Delete one media doc (gallery / videos / guestbook) and its Storage files.
+ * Only files in the media folders of our bucket are touched.
+ *
+ * @param {object} deps {deleteStorageFile(path), bucketName}
+ * @param {string} name collection
+ * @param {FirebaseFirestore.DocumentReference} ref
+ * @param {object} doc its data
+ * @return {Promise<number>} files deleted
+ */
+async function deleteMediaDoc({deleteStorageFile, bucketName}, name, ref,
+    doc) {
   const paths = new Set();
-  fields.forEach((field) => {
+  (MEDIA_URL_FIELDS[name] || []).forEach((field) => {
     const path = storagePathFromUrl(doc[field], bucketName);
     if (path) paths.add(path);
   });
@@ -362,14 +387,7 @@ async function adminDeleteMedia({db, deleteStorageFile, bucketName}, callerUid,
     filesDeleted++;
   }
   await ref.delete();
-
-  return {
-    deleted: true,
-    collection: name,
-    id,
-    filesDeleted,
-    eventId: doc.eventId || null,
-  };
+  return filesDeleted;
 }
 
 /**
@@ -393,5 +411,7 @@ module.exports = {
   adminDeleteUser,
   storagePathFromUrl,
   adminUpdateUser,
+  assertSiteAdmin,
+  deleteMediaDoc,
   eventStoragePrefixes,
 };

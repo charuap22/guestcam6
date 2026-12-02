@@ -15,6 +15,7 @@ const {
   createStripeClient,
   handleWebhookRequest,
   stripeCheckoutStarter,
+  syncCatalog,
 } = require("../stripe");
 
 if (!process.env.FIRESTORE_EMULATOR_HOST) {
@@ -55,8 +56,13 @@ function fakeStripe(state) {
   };
   return {
     webhooks: signer.webhooks,
-    products: {retrieve: async (id) => find(state.products, id)},
+    products: {
+      retrieve: async (id) => find(state.products, id),
+      // Stripe's list() is auto-paginating with `for await`.
+      list: () => copy(Object.values(state.products)),
+    },
     prices: {
+      list: () => copy(Object.values(state.prices)),
       retrieve: async (id, params) => {
         state.priceRetrieves.push({id, params});
         return find(state.prices, id);
@@ -411,5 +417,53 @@ describe("payments: webhook → customers/{uid}/payments → activation", () => 
     });
     assert.equal(res.status, 200);
     assert.equal(res.result.action, "skipped");
+  });
+});
+
+describe("sync replaces Stripe-owned fields (deleted metadata keys disappear)", () => {
+  it("a metadata key removed in Stripe is removed here; other fields stay", async () => {
+    await db.doc("products/prod_basic").set({
+      name: "Old", adminNote: "keep",
+      metadata: {"Main Gallery  ": "1", "feature_12 Months upload": "1"},
+      "stripe_metadata_Main Gallery  ": "1",
+      "stripe_metadata_feature_12 Months upload": "1",
+    });
+    state.products.prod_basic = product({metadata: {albums: "2", feature_1: "Main Gallery + 2 Albums"}});
+    assert.equal((await deliver("product.updated", product())).status, 200);
+    const doc = await get("products/prod_basic");
+    assert.deepEqual(doc.metadata, {albums: "2", feature_1: "Main Gallery + 2 Albums"});
+    assert.equal(doc.stripe_metadata_albums, "2");
+    assert.equal(doc["stripe_metadata_Main Gallery  "], undefined);
+    assert.equal(doc["stripe_metadata_feature_12 Months upload"], undefined);
+    assert.equal(doc.adminNote, "keep");
+    assert.equal(doc.name, "Basic");
+  });
+
+  it("price metadata is replaced the same way", async () => {
+    await db.doc("products/prod_basic/prices/price_basic").set({
+      unit_amount: 100, metadata: {old: "x"}, stripe_metadata_old: "x",
+    });
+    state.prices.price_basic = price({metadata: {}});
+    await deliver("price.updated", price());
+    const doc = await get("products/prod_basic/prices/price_basic");
+    assert.deepEqual(doc.metadata, {});
+    assert.equal(doc.stripe_metadata_old, undefined);
+    assert.equal(doc.unit_amount, 4900);
+  });
+
+  it("syncCatalog re-reads every product and price from Stripe", async () => {
+    await db.doc("products/prod_basic").set({metadata: {stale: "1"}, stripe_metadata_stale: "1"});
+    await db.doc("products/demo").set({name: "Free Demo", active: true}); // not from Stripe: untouched
+    state.products.prod_basic = product({metadata: {albums: "0"}});
+    state.products.prod_max = product({id: "prod_max", name: "Max", metadata: {albums: "5"}});
+    state.prices.price_basic = price();
+    state.prices.price_max = price({id: "price_max", product: "prod_max", unit_amount: 16500});
+    const res = await syncCatalog(db, stripe);
+    assert.deepEqual(res, {products: 2, prices: 2});
+    assert.deepEqual((await get("products/prod_basic")).metadata, {albums: "0"});
+    assert.equal((await get("products/prod_basic")).stripe_metadata_stale, undefined);
+    assert.equal((await get("products/prod_max")).name, "Max");
+    assert.equal((await get("products/prod_max/prices/price_max")).unit_amount, 16500);
+    assert.equal((await get("products/demo")).name, "Free Demo");
   });
 });

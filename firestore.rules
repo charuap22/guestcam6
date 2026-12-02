@@ -97,42 +97,22 @@ service cloud.firestore {
        Events
     ============================== */
 
-    // Invite-link guests sign in anonymously; they may never create events.
-    function isRealAccount() {
-      return isAuthenticated()
-        && request.auth.token.firebase.sign_in_provider != 'anonymous';
-    }
-
-    // Same test the website's RouteGuard/PlanContext uses: the user's doc has
-    // a planId that points at an existing product. Plan fields can only be
-    // written server-side (see /users), so this can't be faked.
-    function hasPlan() {
-      let planId = get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('planId', null);
-      return planId is string
-        && planId != ''
-        && exists(/databases/$(database)/documents/products/$(planId));
-    }
-
-    // CreateEvent.js: adminId and createdBy.id are the creator, the site
-    // closes one year after creation.
-    function validNewEvent(d) {
-      return d.adminId == request.auth.uid
-        && d.createdBy is map
-        && d.createdBy.id == request.auth.uid
-        && (!('ownerId' in d) || d.ownerId == request.auth.uid)
-        && d.siteCloses is timestamp
-        && d.siteCloses <= request.time + duration.value(400, 'd');
-    }
+    // New events: only the createEvent Cloud Function (functions/events.js)
+    // creates them. It requires a signed-in, non-anonymous customer with a
+    // plan and enforces the package's event limit.
 
     // Owners edit content (EditEvent.js), soft-delete (Event.js) and manage
     // guestBook, but never ownership, plan/amount or how long the site stays up.
     function eventLockedFields() {
-      return ['adminId', 'createdBy', 'ownerId', 'plan', 'amount', 'siteCloses', 'createdAt'];
+      return ['adminId', 'createdBy', 'ownerId', 'plan', 'amount', 'siteCloses', 'createdAt',
+              'demoLimits', 'isMainGallery'];
     }
 
     match /events/{eventId} {
       allow read: if true;
-      allow create: if isRealAccount() && hasPlan() && validNewEvent(request.resource.data);
+      // Created only by the createEvent Cloud Function, which enforces the
+      // package's event limit (1 Main Gallery + the plan's albums).
+      allow create: if false;
       allow update: if isEventOwner(eventId) && !changedKeys().hasAny(eventLockedFields());
       // Admin panel: the site admin can edit details, status, the close date
       // (e.g. extend an expiring site) and restore an archived event, but

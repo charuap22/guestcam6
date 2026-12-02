@@ -1,4 +1,7 @@
 import React, { useState, useEffect } from "react";
+import { HostAlbumBar } from "../components/EventSwitcher";
+import { useDemoLimit } from "../hooks/useDemoLimit";
+import DemoLimitNotice, { demoLimitToast } from "../components/DemoLimitNotice";
 import {
   Box,
   Flex,
@@ -48,6 +51,13 @@ export default function Guestbook() {
 
   const toast = useToast();
   const inputRef = useRef(null);
+  // Free Demo events: 1 guestbook message (see useDemoLimit / functions/demo.js)
+  const demo = useDemoLimit(eventId, "guestbook");
+  const isDemoHost = !!user && demo.adminId === user.uid;
+  const openUploadChecked = () =>
+    demo.reached
+      ? demoLimitToast(toast, demo, "guestbook messages", isDemoHost)
+      : openUpload();
 
   const bottomRef = React.useRef(null);
 
@@ -113,6 +123,10 @@ useEffect(() => {
   const sendText = async () => {
     const message = text.trim();
     if (!message) return;
+    if (demo.reached) {
+      demoLimitToast(toast, demo, "guestbook messages", isDemoHost);
+      return;
+    }
 
     // 👇 FIX MOBILE: blur keyboard first
     inputRef.current?.blur();
@@ -191,6 +205,9 @@ useEffect(() => {
     <Box minH="100vh" bg="gray.50" pb="140px">
       <HeaderSpacer />
 
+      {/* Which event / album this guestbook belongs to (hosts) */}
+      <HostAlbumBar eventId={eventId} px={{ base: 3, md: 8 }} mb={6} />
+
       <Box px={{ base: 3, md: 8 }}>
         <Flex direction={{ base: "column", md: "row" }} gap={10}>
           {/* ================= YOUR MESSAGES ================= */}
@@ -242,6 +259,19 @@ useEffect(() => {
         </Flex>
       </Box>
 
+      <DemoLimitNotice
+        demo={demo}
+        label="guestbook messages"
+        isHost={isDemoHost}
+        position="fixed"
+        bottom="76px"
+        left={4}
+        right={4}
+        maxW="900px"
+        mx="auto"
+        zIndex={10}
+      />
+
       {/* ================= INPUT BAR ================= */}
       <Box
         position="fixed"
@@ -254,7 +284,7 @@ useEffect(() => {
         py={3}
       >
         <Flex maxW="900px" mx="auto" gap={2}>
-          <Button variant="ghost" onClick={openUpload}>
+          <Button variant="ghost" onClick={openUploadChecked}>
             <AddIcon />
           </Button>
 

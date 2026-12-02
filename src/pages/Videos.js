@@ -1,4 +1,8 @@
 import React, { useEffect, useState, useRef } from "react";
+import { HostAlbumBar } from "../components/EventSwitcher";
+import { useDemoLimit } from "../hooks/useDemoLimit";
+import { useToast } from "@chakra-ui/react";
+import DemoLimitNotice, { demoLimitToast } from "../components/DemoLimitNotice";
 import { useParams } from "react-router-dom";
 import {
   Box,
@@ -273,6 +277,10 @@ export default function Videos() {
   const { user } = useAuthContext();
   const { changeEvent } = useEvent();
   const { deleteDocument } = useFirestore("videos");
+  // Free Demo events: 1 video (see useDemoLimit / functions/demo.js)
+  const demo = useDemoLimit(id, "videos");
+  const demoToast = useToast();
+  const isDemoHost = !!user && demo.adminId === user.uid;
   const bg = useColorModeValue("gray.50", "gray.900");
 const [previewId, setPreview] = useState(null);
 
@@ -434,6 +442,9 @@ const handleDelete = async (video) => {
       py={{ base: 10, md: 10 }}
       mt={{ base: 20, md: 10 }}
     >
+      {/* Which event / album these videos belong to (hosts) */}
+      <HostAlbumBar eventId={id} px={{ base: 3, md: 8 }} mb={4} />
+
       {/* header */}
       <Flex
         px={{ base: 3, md: 8 }}
@@ -672,13 +683,28 @@ const handleDelete = async (video) => {
         }}
       />
 
+      <DemoLimitNotice
+        demo={demo}
+        label="videos"
+        isHost={isDemoHost}
+        position="fixed"
+        bottom={{ base: 20, md: 24 }}
+        left={{ base: 4, md: "auto" }}
+        right={{ base: 4, md: 8 }}
+        maxW={{ md: "380px" }}
+        zIndex={1000}
+      />
       <Box
         position="fixed"
         bottom={{ base: 4, md: 6 }}
         right={{ base: 4, md: 8 }}
       >
         <Button
-          onClick={openUpload}
+          onClick={() =>
+            demo.reached
+              ? demoLimitToast(demoToast, demo, "videos", isDemoHost)
+              : openUpload()
+          }
           leftIcon={<AddIcon />}
           bg="#EBD9A6"
           color="#3A2F2A"

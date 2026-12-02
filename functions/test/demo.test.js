@@ -1,0 +1,166 @@
+// Emulator tests for functions/demo.js (Free Demo plan and its limits).
+//
+//   cd functions && npm test
+
+const {after, beforeEach, describe, it} = require("node:test");
+const assert = require("node:assert/strict");
+const admin = require("firebase-admin");
+const {
+  activateDemoPlan,
+  clearDemoOnUpgrade,
+  demoLimitsFrom,
+  enforceDemoLimit,
+} = require("../demo");
+const {createEvent, getEventAllowance} = require("../events");
+
+if (!process.env.FIRESTORE_EMULATOR_HOST) {
+  throw new Error("Run via `npm test` (needs the Firestore emulator)");
+}
+
+const PROJECT = "demo-guestcam-demo";
+const app = admin.initializeApp({projectId: PROJECT}, "demo-tests");
+const db = app.firestore();
+const NOW = new Date("2026-12-03T12:00:00Z");
+const BUCKET = "b.appspot.com";
+
+after(() => app.delete());
+
+async function clear() {
+  const host = process.env.FIRESTORE_EMULATOR_HOST;
+  const res = await fetch(
+    `http://${host}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`,
+    {method: "DELETE"},
+  );
+  if (!res.ok) throw new Error(`clear failed: ${res.status}`);
+}
+
+const get = async (path) => (await db.doc(path).get()).data();
+const fileUrl = (path) =>
+  `https://firebasestorage.googleapis.com/v0/b/${BUCKET}/o/${encodeURIComponent(path)}?alt=media`;
+const rejectsWith = (promise, code, message) =>
+  assert.rejects(promise, (err) => {
+    assert.equal(err.code, code);
+    if (message) assert.match(err.message, message);
+    return true;
+  });
+
+let deletedFiles;
+const deps = () => ({
+  db,
+  bucketName: BUCKET,
+  deleteStorageFile: async (path) => {
+    deletedFiles.push(path);
+  },
+});
+
+beforeEach(async () => {
+  await clear();
+  deletedFiles = [];
+  await Promise.all([
+    db.doc("users/dana").set({displayName: "Dana", planId: null}),
+    db.doc("users/paid").set({displayName: "Pat", planId: "lite"}),
+    db.doc("products/lite").set({name: "Lite", active: true, metadata: {albums: "0"}}),
+  ]);
+});
+
+describe("activateDemoPlan", () => {
+  it("starts the Free Demo: plan fields, a $0 'demo' purchase, and the demo product", async () => {
+    assert.deepEqual(await activateDemoPlan(db, "dana", NOW), {planId: "demo", planName: "Free Demo"});
+    const user = await get("users/dana");
+    assert.equal(user.planId, "demo");
+    assert.equal(user.subscriptionStatus, "active");
+    assert.equal(user.demo, true);
+    assert.equal(user.price, 0);
+    assert.equal(user.subscriptionEndDate, null);
+    const purchase = await get("customers/dana/purchases/demo");
+    assert.equal(purchase.status, "demo");
+    assert.equal(purchase.price, 0);
+    const product = await get("products/demo");
+    assert.equal(product.name, "Free Demo");
+    assert.deepEqual(demoLimitsFrom(product), {photos: 3, videos: 1, messages: 1});
+  });
+
+  it("only once per account, never over a real plan", async () => {
+    await activateDemoPlan(db, "dana", NOW);
+    await rejectsWith(activateDemoPlan(db, "dana", NOW), "failed-precondition", /already on the free demo/);
+    await rejectsWith(activateDemoPlan(db, "paid", NOW), "failed-precondition", /already have a plan/);
+    // Someone who used the demo and later had their plan removed can't restart it.
+    await db.doc("users/dana").update({planId: null});
+    await rejectsWith(activateDemoPlan(db, "dana", NOW), "failed-precondition", /only be used once/);
+    await rejectsWith(activateDemoPlan(db, "ghost", NOW), "failed-precondition");
+  });
+
+  it("keeps an admin-edited demo product (limits, name) as it is", async () => {
+    await db.doc("products/demo").set({name: "Try it", active: true, metadata: {limit_photos: "5", albums: "0"}});
+    await activateDemoPlan(db, "dana", NOW);
+    assert.equal((await get("users/dana")).planName, "Try it");
+    assert.deepEqual(demoLimitsFrom(await get("products/demo")), {photos: 5, videos: 1, messages: 1});
+  });
+});
+
+describe("demo events and upload limits", () => {
+  const coverUrl = fileUrl("featureImages/dana/c.jpg");
+  const newEvent = () => createEvent(db, "dana", {
+    eventName: "Trying", dateOfEvent: "2027-01-01", featureImage: coverUrl,
+  }, NOW);
+
+  it("a demo customer gets 1 event, carrying the demo limits", async () => {
+    await activateDemoPlan(db, "dana", NOW);
+    const {eventId} = await newEvent();
+    assert.deepEqual((await get(`events/${eventId}`)).demoLimits, {photos: 3, videos: 1, messages: 1});
+    assert.equal((await getEventAllowance(db, "dana")).canCreate, false);
+    await rejectsWith(newEvent(), "resource-exhausted");
+  });
+
+  it("the 4th photo, 2nd video and 2nd message are removed (with their files); earlier ones stay", async () => {
+    await activateDemoPlan(db, "dana", NOW);
+    const {eventId} = await newEvent();
+    const add = async (name, id, data) => {
+      await db.doc(`${name}/${id}`).set({eventId, ...data});
+      return enforceDemoLimit(deps(), name, await db.doc(`${name}/${id}`).get());
+    };
+    for (let i = 1; i <= 3; i++) {
+      assert.equal((await add("gallery", `p${i}`, {url: fileUrl(`guestbook/${eventId}/images/${i}.jpg`)})).status, "within");
+    }
+    const fourth = await add("gallery", "p4", {url: fileUrl(`guestbook/${eventId}/images/4.jpg`)});
+    assert.equal(fourth.status, "removed");
+    assert.equal(await get("gallery/p4"), undefined);
+    assert.ok(await get("gallery/p3"));
+    assert.deepEqual(deletedFiles, [`guestbook/${eventId}/images/4.jpg`]);
+
+    assert.equal((await add("videos", "v1", {url: fileUrl(`guestbook/${eventId}/videos/a.mov`)})).status, "within");
+    assert.equal((await add("videos", "v2", {
+      url: fileUrl(`guestbook/${eventId}/videos/b.mov`),
+      thumbUrl: fileUrl(`thumbnails/${eventId}/b.jpg`),
+    })).status, "removed");
+    assert.equal(await get("videos/v2"), undefined);
+
+    assert.equal((await add("guestbook", "m1", {type: "text", content: "Hi"})).status, "within");
+    assert.equal((await add("guestbook", "m2", {type: "text", content: "Again"})).status, "removed");
+    assert.equal(await get("guestbook/m2"), undefined);
+  });
+
+  it("events without demoLimits are never touched", async () => {
+    await db.doc("events/normal").set({adminId: "paid", eventName: "Paid"});
+    for (let i = 1; i <= 5; i++) {
+      await db.doc(`gallery/n${i}`).set({eventId: "normal", url: "x"});
+      const res = await enforceDemoLimit(deps(), "gallery", await db.doc(`gallery/n${i}`).get());
+      assert.equal(res.status, "not-demo");
+    }
+    assert.equal((await db.collection("gallery").get()).size, 5);
+  });
+
+  it("upgrading from the demo lifts the limits on their events", async () => {
+    await activateDemoPlan(db, "dana", NOW);
+    const {eventId} = await newEvent();
+    const before = await get("users/dana");
+    await db.doc("users/dana").update({planId: "lite", planName: "Lite"});
+    const after = await get("users/dana");
+    assert.equal(await clearDemoOnUpgrade(db, "dana", before, after), 1);
+    assert.equal((await get(`events/${eventId}`)).demoLimits, undefined);
+    assert.equal((await get("users/dana")).demo, false);
+    // Other user-doc changes do nothing.
+    assert.equal(await clearDemoOnUpgrade(db, "dana", after, {...after, displayName: "D"}), -1);
+    assert.equal(await clearDemoOnUpgrade(db, "dana", before, before), -1);
+  });
+});

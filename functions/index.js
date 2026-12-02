@@ -17,6 +17,7 @@ const {
   createStripeClient,
   handleWebhookRequest,
   stripeCheckoutStarter,
+  syncCatalog,
 } = require("./stripe");
 const {
   AdminError,
@@ -24,7 +25,141 @@ const {
   adminDeleteMedia,
   adminDeleteUser,
   adminUpdateUser,
+  assertSiteAdmin,
 } = require("./admin");
+const {EventError, createEvent, getEventAllowance} = require("./events");
+const {
+  DemoError,
+  activateDemoPlan,
+  clearDemoOnUpgrade,
+  enforceDemoLimit,
+} = require("./demo");
+
+/**
+ * The signed-in customer's uid for event callables (no anonymous guests).
+ * @param {object} context callable context
+ * @return {string}
+ */
+function customerUid(context) {
+  const auth = context.auth;
+  if (!auth || auth.token.firebase.sign_in_provider === "anonymous") {
+    throw new functions.https.HttpsError(
+      "unauthenticated",
+      "Sign in to manage events.",
+    );
+  }
+  return auth.uid;
+}
+
+/**
+ * @param {Error} err
+ * @param {string} name
+ * @return {Error} an HttpsError for the client
+ */
+function toEventHttpsError(err, name) {
+  if (err instanceof EventError) {
+    return new functions.https.HttpsError(err.code, err.message);
+  }
+  if (err instanceof functions.https.HttpsError) return err;
+  functions.logger.error(`${name} failed`, err);
+  return new functions.https.HttpsError(
+    "internal",
+    "Something went wrong. Please try again.",
+  );
+}
+
+/**
+ * Website Create Event: creates an event if the customer's package allows
+ * another (1 Main Gallery + the plan's `albums`).
+ */
+exports.createEvent = functions.https.onCall(async (data, context) => {
+  try {
+    const uid = customerUid(context);
+    const result = await createEvent(admin.firestore(), uid, data || {});
+    functions.logger.info("Event created", {uid, ...result});
+    return result;
+  } catch (err) {
+    throw toEventHttpsError(err, "createEvent");
+  }
+});
+
+/** Pricing page "Try free demo": start the Free Demo plan (once). */
+exports.activateDemoPlan = functions.https.onCall(async (data, context) => {
+  try {
+    const uid = customerUid(context);
+    const result = await activateDemoPlan(admin.firestore(), uid);
+    functions.logger.info("Free demo started", {uid});
+    return result;
+  } catch (err) {
+    if (err instanceof DemoError) {
+      throw new functions.https.HttpsError(err.code, err.message);
+    }
+    throw toEventHttpsError(err, "activateDemoPlan");
+  }
+});
+
+/**
+ * Free Demo limits: a photo / video / guestbook message added past the
+ * demo event's limit is removed again (the website already blocks it; this
+ * catches anything that slips past).
+ * @param {string} name collection
+ * @return {functions.CloudFunction}
+ */
+function demoLimitTrigger(name) {
+  return functions.firestore
+    .document(`${name}/{docId}`)
+    .onCreate(async (snap) => {
+      const bucket = admin.storage().bucket();
+      const result = await enforceDemoLimit(
+        {
+          db: admin.firestore(),
+          bucketName: bucket.name,
+          deleteStorageFile: (path) =>
+            bucket.file(path).delete({ignoreNotFound: true}),
+        },
+        name,
+        snap,
+      );
+      if (result.status === "removed") {
+        functions.logger.info("Demo limit: upload removed", {
+          collection: name,
+          id: snap.id,
+          eventId: snap.get("eventId"),
+          ...result,
+        });
+      }
+    });
+}
+exports.enforceDemoPhotos = demoLimitTrigger("gallery");
+exports.enforceDemoVideos = demoLimitTrigger("videos");
+exports.enforceDemoMessages = demoLimitTrigger("guestbook");
+
+/** Leaving the Free Demo for a real plan lifts the limits on their events. */
+exports.clearDemoOnUpgrade = functions.firestore
+  .document("users/{uid}")
+  .onUpdate(async (change, context) => {
+    const updated = await clearDemoOnUpgrade(
+      admin.firestore(),
+      context.params.uid,
+      change.before.data(),
+      change.after.data(),
+    );
+    if (updated >= 0) {
+      functions.logger.info("Demo ended: limits lifted", {
+        uid: context.params.uid,
+        events: updated,
+      });
+    }
+  });
+
+/** Website: how many events the customer's package allows and has used. */
+exports.getEventAllowance = functions.https.onCall(async (data, context) => {
+  try {
+    return await getEventAllowance(admin.firestore(), customerUid(context));
+  } catch (err) {
+    throw toEventHttpsError(err, "getEventAllowance");
+  }
+});
 
 admin.initializeApp();
 
@@ -273,6 +408,25 @@ exports.adminDeleteEventContent = functions
         data || {},
       );
       functions.logger.info("Admin deleted event content", {
+        by: context.auth.uid,
+        ...result,
+      });
+      return result;
+    }),
+  );
+
+/**
+ * Admin panel (Plans → "Sync from Stripe"): re-read every product and price
+ * from Stripe into products/{id} and products/{id}/prices. Site admin only.
+ */
+exports.adminSyncStripeCatalog = functions
+  .runWith({secrets: [STRIPE_SECRET_KEY], timeoutSeconds: 120})
+  .https.onCall((data, context) =>
+    runAdminAction("adminSyncStripeCatalog", async () => {
+      const db = admin.firestore();
+      await assertSiteAdmin(db, context.auth && context.auth.uid);
+      const result = await syncCatalog(db, stripe());
+      functions.logger.info("Admin synced Stripe catalog", {
         by: context.auth.uid,
         ...result,
       });

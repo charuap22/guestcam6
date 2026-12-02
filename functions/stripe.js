@@ -293,8 +293,61 @@ async function writePayment(db, paymentIntent, lineItems) {
 }
 
 /**
+ * Writes a synced product/price record. Fields Stripe owns are replaced
+ * whole (so a metadata key deleted in Stripe disappears here too, unlike a
+ * plain merge), stale stripe_metadata_* fields are removed, and any other
+ * fields already on the doc are kept.
+ *
+ * @param {FirebaseFirestore.DocumentReference} ref
+ * @param {object} record productRecord() / priceRecord()
+ */
+async function writeSynced(ref, record) {
+  const {FieldValue} = require("firebase-admin/firestore");
+  const snap = await ref.get();
+  const removals = {};
+  if (snap.exists) {
+    Object.keys(snap.data()).forEach((key) => {
+      if (key.startsWith("stripe_metadata_") && !(key in record)) {
+        removals[key] = FieldValue.delete();
+      }
+    });
+  }
+  const data = {...record, ...removals};
+  await ref.set(data, {mergeFields: Object.keys(data)});
+}
+
+/**
+ * Re-reads every product and price from Stripe and writes them (e.g. after
+ * cleaning up metadata in Stripe, or to repair missed events).
+ *
+ * @param {FirebaseFirestore.Firestore} db
+ * @param {object} stripe
+ * @return {Promise<object>} {products, prices}
+ */
+async function syncCatalog(db, stripe) {
+  const products = db.collection("products");
+  let productCount = 0;
+  let priceCount = 0;
+  for await (const product of stripe.products.list({limit: 100})) {
+    await writeSynced(products.doc(product.id), productRecord(product));
+    productCount++;
+  }
+  for await (const price of stripe.prices.list({limit: 100})) {
+    const full = price.billing_scheme === "tiered" ?
+      await stripe.prices.retrieve(price.id, {expand: ["tiers"]}) :
+      price;
+    await writeSynced(
+      products.doc(idOf(full.product)).collection("prices").doc(full.id),
+      priceRecord(full),
+    );
+    priceCount++;
+  }
+  return {products: productCount, prices: priceCount};
+}
+
+/**
  * Applies one verified Stripe event to Firestore. Throws on failure, so the
- * webhook answers 500 and Stripe retries. Every write is an idempotent merge.
+ * webhook answers 500 and Stripe retries. Every write is idempotent.
  *
  * @param {FirebaseFirestore.Firestore} db
  * @param {object} stripe
@@ -314,7 +367,7 @@ async function handleStripeEvent(db, stripe, event) {
       if (isMissing(err)) return {action: "skipped", reason: "deleted"};
       throw err;
     }
-    await products.doc(product.id).set(productRecord(product), {merge: true});
+    await writeSynced(products.doc(product.id), productRecord(product));
     return {action: "product", id: product.id};
   }
 
@@ -335,11 +388,10 @@ async function handleStripeEvent(db, stripe, event) {
       throw err;
     }
     const productId = idOf(price.product);
-    await products
-      .doc(productId)
-      .collection("prices")
-      .doc(price.id)
-      .set(priceRecord(price), {merge: true});
+    await writeSynced(
+      products.doc(productId).collection("prices").doc(price.id),
+      priceRecord(price),
+    );
     return {action: "price", id: price.id, productId};
   }
 
@@ -414,5 +466,6 @@ module.exports = {
   priceRecord,
   productRecord,
   stripeCheckoutStarter,
+  syncCatalog,
   writePayment,
 };

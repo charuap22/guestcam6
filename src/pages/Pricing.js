@@ -122,11 +122,18 @@ export default function GuestPovPricing() {
             description: data.description,
             metadata: data.metadata || {},
             prices,
+            // Free Demo (products/demo, not a Stripe product; see functions/demo.js)
+            isDemo: doc.id === "demo" || data.isDemo === true,
           };
         }),
       );
 
-      setPlans(plansData.filter(Boolean));
+      // Free Demo first, then the packages.
+      setPlans(
+        plansData
+          .filter(Boolean)
+          .sort((a, b) => Number(b.isDemo) - Number(a.isDemo)),
+      );
 
       setCurrentSubscription(
         purchaseSnapshot && !purchaseSnapshot.empty
@@ -441,6 +448,34 @@ export default function GuestPovPricing() {
     }
   };
 
+  // "Try free demo": the server starts the Free Demo plan (once per account).
+  const tryDemo = async (plan) => {
+    setLoadingPlan(plan.id);
+    try {
+      const { data } = await projectFunctions.httpsCallable(
+        "activateDemoPlan"
+      )();
+      if (updatePlan) {
+        updatePlan({ planId: data.planId, planName: data.planName, price: 0 });
+      }
+      toast({
+        title: "Free demo started",
+        description: "Create your event and try it out. Upgrade any time.",
+        status: "success",
+      });
+      history.replace("/admin/dashboard");
+    } catch (err) {
+      console.error(err);
+      toast({
+        title: "Couldn't start the free demo",
+        description: err?.message,
+        status: "error",
+      });
+    } finally {
+      setLoadingPlan(null);
+    }
+  };
+
   const handleCheckout = async (
     user,
     productKey,
@@ -620,7 +655,14 @@ export default function GuestPovPricing() {
             spacing={{ base: 6, md: 8 }}
             align="stretch"
           >
-            {plans.map((plan) => {
+            {plans
+              .filter(
+                (plan) =>
+                  !plan.isDemo ||
+                  !currentSubscription?.planId ||
+                  currentSubscription.planId === plan.id,
+              )
+              .map((plan) => {
               const priceObj = plan.prices?.[0];
               const originalPrice = priceObj ? priceObj.unit_amount / 100 : 0;
 
@@ -757,12 +799,14 @@ export default function GuestPovPricing() {
                           fontWeight={900}
                           color={accentGold}
                         >
-                          ${amount}
+                          {plan.isDemo ? "Free" : `$${amount}`}
                         </Text>
                       </VStack>
-                      <Text color="gray.500" fontSize="sm">
-                        CAD
-                      </Text>
+                      {!plan.isDemo && (
+                        <Text color="gray.500" fontSize="sm">
+                          CAD
+                        </Text>
+                      )}
                     </HStack>
 
                     <Text
@@ -783,42 +827,18 @@ export default function GuestPovPricing() {
                       {(() => {
                         const meta = plan.metadata || {};
 
-                        const canonicalOrder = [
-                          "feature_Main Gallery",
-                          "feature_Design Themes",
-                          "feature_Month Upload",
-                          "feature_Month Download Window",
-                        ];
-
-                        const normalizeKey = (k) =>
-                          String(k || "")
-                            .toLowerCase()
-                            .replace(/^feature_/, "")
-                            .replace(/[\-_\.]/g, " ")
-                            .replace(/\bmonths?\b/, "month")
-                            .replace(/\s+/g, " ")
-                            .trim();
-
-                        const featureKeys = Object.keys(meta).filter((k) =>
-                          k.startsWith("feature_"),
-                        );
-                        const normMap = featureKeys.reduce((acc, k) => {
-                          acc[normalizeKey(k)] = k;
-                          return acc;
-                        }, {});
-
-                        const availableKeysInOrder = canonicalOrder
-                          .map((canon) => {
-                            const canonNorm = normalizeKey(canon);
-                            if (canonNorm in normMap) return normMap[canonNorm];
-                            const found = Object.keys(normMap).find(
-                              (nk) =>
-                                nk.includes(canonNorm) ||
-                                canonNorm.includes(nk),
-                            );
-                            return found ? normMap[found] : null;
-                          })
-                          .filter(Boolean);
+                        // Stripe metadata feature_1, feature_2, … in number
+                        // order. Leftover flag values ("1", "true") are skipped.
+                        const isFlag = (v) =>
+                          ["1", "true", "yes", ""].includes(
+                            String(v).trim().toLowerCase(),
+                          );
+                        const availableKeysInOrder = Object.keys(meta)
+                          .filter((k) => k.startsWith("feature_"))
+                          .filter((k) => !isFlag(meta[k]))
+                          .sort((a, b) =>
+                            a.localeCompare(b, undefined, { numeric: true }),
+                          );
 
                         return availableKeysInOrder.map((key, index) => (
                           <ListItem
@@ -903,18 +923,24 @@ export default function GuestPovPricing() {
                             }}
                             transition="all 0.3s ease"
                             isDisabled={isCurrentPlan || isDowngrade}
-                            onClick={() => openCheckout(plan)}
+                            onClick={() =>
+                              plan.isDemo ? tryDemo(plan) : openCheckout(plan)
+                            }
                             isLoading={loadingPlan === plan.id}
                           >
                             {loadingPlan === plan.id
-                              ? "Redirecting..."
+                              ? plan.isDemo
+                                ? "Starting..."
+                                : "Redirecting..."
                               : isCurrentPlan
                                 ? "Current Plan"
-                                : isDowngrade
-                                  ? "Not Available"
-                                  : currentSubscription
-                                    ? "Upgrade"
-                                    : plan.metadata?.cta_text || "Choose"}
+                                : plan.isDemo
+                                  ? "Try free demo"
+                                  : isDowngrade
+                                    ? "Not Available"
+                                    : currentSubscription
+                                      ? "Upgrade"
+                                      : plan.metadata?.cta_text || "Choose"}
                           </Button>
                         </Tooltip>
                       )}

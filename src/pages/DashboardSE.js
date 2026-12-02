@@ -1,4 +1,5 @@
   // src/pages/DashboardSE.js
+import EventSwitcher from "../components/EventSwitcher";
 import CoverImage from "../components/CoverImage";
   import React, { useEffect, useState, useRef } from "react";
   import { useHistory } from "react-router-dom";
@@ -47,6 +48,8 @@ import CoverImage from "../components/CoverImage";
   import { useUserInfo } from "../hooks/useUserInfo";
   import { useEvent } from "../hooks/useEvent";
   import { useFirestore } from "../hooks/useFirestore";
+  import { pickOwnerEvent } from "../context/EventContext";
+  import { projectFunctions } from "../firebase/config";
 
   export default function DashboardSE() {
     const history = useHistory();
@@ -69,9 +72,11 @@ import CoverImage from "../components/CoverImage";
 
     // Required state/hooks
     const { deleteDocument } = useFirestore("events");
-    const { changeEvent } = useEvent();
+    const { changeEvent, eventId: selectedEventId } = useEvent();
 
     const [firstEvent, setFirstEvent] = useState(null);
+    // How many events the host's package allows / has used (createEvent limits).
+    const [allowance, setAllowance] = useState(null);
     const [overlayAlpha, setOverlayAlpha] = useState(0.3);
 
     const [loadingDelete, setLoadingDelete] = useState(false);
@@ -134,14 +139,32 @@ import CoverImage from "../components/CoverImage";
     }, [user, UserInfo, history]);
 
     // -------------------------
-    // 🔹 Load first event
+    // 🔹 The event to show: the host's pick, else the Main Gallery
     // -------------------------
     useEffect(() => {
-      if (Array.isArray(userEvents) && userEvents.length > 0) {
-        setFirstEvent(userEvents[0]);
-        changeEvent(userEvents[0].id);
+      const chosen = pickOwnerEvent(userEvents, selectedEventId);
+      if (chosen) {
+        setFirstEvent(chosen);
+        if (chosen.id !== selectedEventId) changeEvent(chosen.id);
       }
-    }, [userEvents, changeEvent]);
+    }, [userEvents, selectedEventId, changeEvent]);
+
+    const ownedEvents = (userEvents || []).filter((e) => e.deleted !== true);
+
+    useEffect(() => {
+      if (!user || user.isAnonymous) return;
+      let cancelled = false;
+      projectFunctions
+        .httpsCallable("getEventAllowance")()
+        .then(({ data }) => !cancelled && setAllowance(data))
+        .catch((err) => console.error("Event allowance:", err));
+      return () => {
+        cancelled = true;
+      };
+    }, [user, ownedEvents.length]);
+
+    const showEventSwitcher =
+      ownedEvents.length > 1 || (allowance && allowance.allowed > 1);
 
     // -------------------------
     // 🔹 Background brightness → overlay
@@ -316,6 +339,48 @@ return (
     py={{ base: 6, md: 8 }}
     overflowX="hidden" // ✅ FIX
   >
+    {/* EVENT / ALBUM SWITCHER (packages with albums) */}
+    {showEventSwitcher && (
+      <Flex
+        mt={{ base: 20, md: 0 }}
+        mb={{ base: 4, md: 6 }}
+        px={{ base: 4, md: 0 }}
+        gap={3}
+        align="center"
+        wrap="wrap"
+      >
+        <EventSwitcher
+          events={ownedEvents}
+          currentId={firstEvent?.id}
+          onSelect={changeEvent}
+          minW={0}
+          maxW="100%"
+        />
+        {allowance && allowance.allowed > 0 && (
+          <Button
+            size="sm"
+            bg={primaryBg}
+            color={primaryText}
+            _hover={{ bg: primaryHover }}
+            isDisabled={!allowance.canCreate}
+            onClick={() => history.push("/admin/create-event")}
+          >
+            + Create album ({allowance.used} of {allowance.allowed} used)
+          </Button>
+        )}
+        {allowance && allowance.allowed > 0 && !allowance.canCreate && (
+          <Button
+            size="sm"
+            variant="link"
+            color={softBorder}
+            onClick={() => history.push("/pricing", { allowUpgrade: true })}
+          >
+            Upgrade for more albums
+          </Button>
+        )}
+      </Flex>
+    )}
+
     <Grid
       templateColumns={{ base: "1fr", lg: "2fr 1fr" }}
       gap={{ base: 6, lg: 8 }}
@@ -325,7 +390,7 @@ return (
       {/* IMAGE + QR (JOINED) */}
       <Grid
         templateColumns={{ base: "1fr", md: "1.2fr 1fr" }}
-        mt={{ base: 20, md: 0 }} // ✅ adds space ONLY on mobile
+        mt={{ base: showEventSwitcher ? 0 : 20, md: 0 }} // ✅ adds space ONLY on mobile
         bg="white"
         rounded="2xl"
         overflow="hidden"

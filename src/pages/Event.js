@@ -1,4 +1,5 @@
 // src/pages/Event.js
+import { pickOwnerEvent } from "../context/EventContext";
 import CoverImage from "../components/CoverImage";
 import React, { useEffect, useRef, useState, useLayoutEffect } from "react";
 import { useParams, useHistory } from "react-router-dom";
@@ -83,7 +84,7 @@ export default function EventPage() {
   } = useCollection("events", ["adminId", "==", useAuthContext().user?.uid]); // fetch user's events (first event fallback)
 
   const { UserInfo } = useUserInfo();
-  const { changeEvent } = useEvent();
+  const { changeEvent, eventId: selectedEventId } = useEvent();
   const { currentPlan } = usePlan();
   const { deleteDocument, updateDocument } = useFirestore("events");
   const { user } = useAuthContext();
@@ -189,15 +190,13 @@ export default function EventPage() {
     if (userEventsPending) return; // still loading
     if (userEventsError) return; // problem fetching events
 
-    if (Array.isArray(userEvents) && userEvents.length > 0) {
-      // redirect to the first event's page
-      const first = userEvents[0];
-      if (first?.id) {
-        history.replace(`/admin/events/${first.id}`);
-      }
+    // redirect to the host's selected event (else the Main Gallery)
+    const chosen = pickOwnerEvent(userEvents, selectedEventId);
+    if (chosen?.id) {
+      history.replace(`/admin/events/${chosen.id}`);
     }
     // if no events, we won't redirect — UI below will show "create event" button
-  }, [id, user, userEvents, userEventsPending, userEventsError, history]);
+  }, [id, user, userEvents, userEventsPending, userEventsError, history, selectedEventId]);
 
   // ---------------------------
   // Owner check (derived)
