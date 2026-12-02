@@ -12,8 +12,6 @@ import {
   Badge,
   Icon,
   Stack,
-  UnorderedList,
-  ListItem,
   useColorModeValue,
   Skeleton,
   SkeletonText,
@@ -28,6 +26,7 @@ import {
   ModalFooter,
   ModalCloseButton,
   Divider,
+  SimpleGrid,
 } from "@chakra-ui/react";
 import {
   projectFirestore,
@@ -670,298 +669,258 @@ export default function GuestPovPricing() {
             checkout after choosing a plan.
           </Text>
 
-          {/* Pricing Grid */}
-          <Stack
-            direction={{ base: "column", md: "row" }}
-            spacing={{ base: 6, md: 8 }}
-            align="stretch"
-          >
-            {plans
-              .filter(
-                (plan) =>
-                  !plan.isDemo ||
-                  !currentSubscription?.planId ||
-                  currentSubscription.planId === plan.id,
-              )
-              .map((plan) => {
-              const priceObj = plan.prices?.[0];
-              const originalPrice = priceObj ? priceObj.unit_amount / 100 : 0;
+          {/* Plans: Free Demo banner + a grid of paid packages */}
+          {(() => {
+            const visible = plans.filter(
+              (plan) =>
+                !plan.isDemo ||
+                !currentSubscription?.planId ||
+                currentSubscription.planId === plan.id,
+            );
+            const demoPlan = visible.find((plan) => plan.isDemo);
+            const paidPlans = visible.filter((plan) => !plan.isDemo);
+            const signedIn = !!projectAuth.currentUser;
+            const currentPlanDoc = plans.find(
+              (p) => p.id === currentSubscription?.planId,
+            );
+            const currentPlanPrice =
+              Number(currentPlanDoc?.prices?.[0]?.unit_amount || 0) / 100;
 
-              // Cards show the list price; discounts appear in the checkout box.
-              const amount = Number.isInteger(originalPrice)
-                ? originalPrice.toFixed(0)
-                : originalPrice.toFixed(2);
+            const signInButton = (label) => (
+              <Button
+                size="md"
+                width="full"
+                borderRadius="full"
+                bg="gray.900"
+                color="white"
+                _hover={{ bg: "black" }}
+                onClick={() => history.push("/login?redirect=/pricing")}
+              >
+                {label}
+              </Button>
+            );
 
-              const featureEntries = Object.entries(plan.metadata || {})
-                .filter(([k]) => k.startsWith("feature_"))
-                .map(([k, v]) => [k.replace(/^feature_/, ""), v]);
+            const demoIsCurrent = currentSubscription?.planId === "demo";
 
-              // only show current plan badge if user is signed in AND subscription matches
-              {
-                /* const isCurrentPlan =
-                projectAuth.currentUser &&
-                currentSubscription &&
-                currentSubscription.planId === plan.id; */
-              }
-              const isCurrentPlan =
-                !!currentSubscription?.planId &&
-                currentSubscription.planId === plan.id;
-
-              {
-                /* const currentPlanPrice = currentSubscription
-                ? parseFloat(currentSubscription.price)
-                : 0;
-              const newPlanPrice = priceObj ? priceObj.unit_amount / 100 : 0;
-              const isDowngrade =
-                currentSubscription && newPlanPrice < currentPlanPrice; */
-              }
-
-              const currentPlan = plans.find(
-                (p) => p.id === currentSubscription?.planId,
-              );
-
-              const currentPlanPrice =
-                Number(currentPlan?.prices?.[0]?.unit_amount || 0) / 100;
-
-              const newPlanPrice = Number(priceObj?.unit_amount || 0) / 100;
-
-              const isDowngrade =
-                !!currentSubscription?.planId &&
-                newPlanPrice < currentPlanPrice;
-
-              return (
-                <Box
-                  key={plan.id}
-                  bg={cardBg}
-                  borderRadius="20px"
-                  boxShadow={
-                    plan.metadata?.recommended
-                      ? "0 25px 40px rgba(0,0,0,0.1)"
-                      : "0 10px 25px rgba(0,0,0,0.05)"
-                  }
-                  border={
-                    plan.metadata?.recommended
-                      ? `2px solid ${accentGold}`
-                      : `1px solid ${borderGold}`
-                  }
-                  flex="1"
-                  p={{ base: 6, md: 8 }}
-                  position="relative"
-                  transition="all 0.3s ease"
-                  _hover={{
-                    transform: "translateY(-6px)",
-                    boxShadow: "0 30px 45px rgba(0,0,0,0.12)",
-                  }}
-                >
-                  {/* Recommended badge — keep it but move to left when current plan also exists */}
-                  {plan.metadata?.recommended && !isCurrentPlan && (
-                    <Badge
-                      position="absolute"
-                      top={4}
-                      right={4}
-                      bg={accentGold}
-                      color="white"
-                      fontWeight={700}
-                      borderRadius="full"
-                      px={3}
-                      py={1}
-                    >
-                      Recommended
-                    </Badge>
-                  )}
-
-                  {plan.metadata?.recommended && isCurrentPlan && (
-                    <Badge
-                      position="absolute"
-                      top={4}
-                      left={4}
-                      bg={accentGold}
-                      color="white"
-                      fontWeight={700}
-                      borderRadius="full"
-                      px={3}
-                      py={1}
-                    >
-                      Recommended
-                    </Badge>
-                  )}
-
-                  {/* Current Plan badge at top-right (only if signed in) */}
-                  {isCurrentPlan && (
-                    <Badge
-                      position="absolute"
-                      top={4}
-                      right={4}
-                      bg="#38A169"
-                      color="white"
-                      fontWeight={700}
-                      borderRadius="full"
-                      px={3}
-                      py={1}
-                    >
-                      Current Plan
-                    </Badge>
-                  )}
-
-                  <VStack align="start" spacing={5}>
-                    <Heading
-                      as="h3"
-                      fontSize={{ base: "2xl", md: "3xl" }}
-                      color={plan.metadata?.recommended ? textGold : "gray.800"}
-                      fontWeight="800"
-                    >
-                      {plan.name}
-                    </Heading>
-
-                    <HStack align="baseline" spacing={1}>
-                      <VStack align="start" spacing={0}>
-                        <Text
-                          fontSize={{ base: "3xl", md: "4xl" }}
-                          fontWeight={900}
-                          color={accentGold}
-                        >
-                          {plan.isDemo ? "Free" : `$${amount}`}
+            return (
+              <>
+                {demoPlan && (
+                  <Flex
+                    direction={{ base: "column", md: "row" }}
+                    align={{ base: "stretch", md: "center" }}
+                    justify="space-between"
+                    gap={{ base: 4, md: 8 }}
+                    bg="#FFFBF2"
+                    border={`1px dashed ${accentGold}`}
+                    borderRadius="16px"
+                    px={{ base: 5, md: 7 }}
+                    py={5}
+                  >
+                    <Box minW={0}>
+                      <HStack spacing={2} mb={1} wrap="wrap">
+                        <Text m={0} fontWeight="800" fontSize="lg" color="gray.800">
+                          {demoPlan.name}
                         </Text>
-                      </VStack>
-                      {!plan.isDemo && (
-                        <Text color="gray.500" fontSize="sm">
-                          CAD
-                        </Text>
-                      )}
-                    </HStack>
-
-                    <Text
-                      color="gray.600"
-                      fontSize="lg"
-                      fontWeight="500"
-                      letterSpacing="0.02em"
-                    >
-                      {plan.description ||
-                        (plan.name === "Lite"
-                          ? "Perfect for one special event."
-                          : plan.name === "Flex"
-                            ? "Most popular choice for weddings and family events."
-                            : "For multi-day, large-scale celebrations.")}
-                    </Text>
-
-                    <UnorderedList spacing={2} pl={0} styleType="none" w="100%">
-                      {(() => {
-                        const meta = plan.metadata || {};
-
-                        // Plan lines from Stripe metadata (feature_1, …);
-                        // see utils/planFeatures.js.
-                        const availableKeysInOrder = planFeatureLines(meta);
-
-                        return availableKeysInOrder.map((key, index) => (
-                          <ListItem
-                            key={key}
-                            display="flex"
-                            alignItems="center"
-                            gap={3}
-                            py={0}
-                            borderBottom={
-                              index === availableKeysInOrder.length - 1
-                                ? "none"
-                                : "1px solid rgba(0,0,0,0.05)"
-                            }
-                          >
-                            <Box
-                              bg={accentGold}
-                              w="20px"
-                              h="20px"
-                              borderRadius="full"
-                              display="flex"
-                              alignItems="center"
-                              justifyContent="center"
-                              flexShrink={0}
-                            >
-                              <Icon as={CheckIcon} color="white" boxSize={3} />
-                            </Box>
-
-                            <Text fontSize="md" color="gray.700" pl={1} mt={3}>
-                              {key}
-                            </Text>
-                          </ListItem>
-                        ));
-                      })()}
-                    </UnorderedList>
-
-                    {/* ACTIONS: Buy, Demo */}
-                    <HStack width="100%" spacing={3}>
-                      {!projectAuth.currentUser ? (
+                        <Badge bg={accentGold} color="white" borderRadius="full" px={2}>
+                          Free
+                        </Badge>
+                        {demoIsCurrent && (
+                          <Badge bg="#38A169" color="white" borderRadius="full" px={2}>
+                            Current Plan
+                          </Badge>
+                        )}
+                      </HStack>
+                      <Text m={0} fontSize="sm" color="gray.600">
+                        Not ready to buy? Try GuestPov free:{" "}
+                        {planFeatureLines(demoPlan.metadata).join(" · ")}
+                      </Text>
+                    </Box>
+                    <Box flexShrink={0} w={{ base: "100%", md: "220px" }}>
+                      {!signedIn ? (
+                        signInButton("Sign in to try free")
+                      ) : (
                         <Button
-                          mt={3}
-                          size="lg"
+                          size="md"
                           width="full"
                           borderRadius="full"
-                          bg="gray.900"
-                          color="white"
+                          bg="transparent"
+                          color={textGold}
                           border={`2px solid ${accentGold}`}
-                          onClick={() =>
-                            history.push("/login?redirect=/pricing")
-                          }
-                          _hover={{
-                            bg: "black", // or darker color
-                            color: "white", // ensure text stays white
-                            transform: "translateY(-2px)",
-                          }}
+                          _hover={{ bg: accentGold, color: "white" }}
+                          isDisabled={demoIsCurrent}
+                          isLoading={loadingPlan === demoPlan.id}
+                          loadingText="Starting..."
+                          onClick={() => tryDemo(demoPlan)}
                         >
-                          Sign in to continue
+                          {demoIsCurrent ? "You're on the free demo" : "Try free demo"}
                         </Button>
-                      ) : (
-                        <Tooltip
-                          label={isDowngrade ? "Downgrade is not allowed" : ""}
-                          isDisabled={!isDowngrade}
+                      )}
+                    </Box>
+                  </Flex>
+                )}
+
+                <SimpleGrid
+                  columns={{
+                    base: 1,
+                    md: 2,
+                    lg: Math.min(3, Math.max(paidPlans.length, 1)),
+                    xl: Math.min(4, Math.max(paidPlans.length, 1)),
+                  }}
+                  spacing={6}
+                  alignItems="stretch"
+                >
+                  {paidPlans.map((plan) => {
+                    const priceObj = plan.prices?.[0];
+                    const originalPrice = priceObj
+                      ? priceObj.unit_amount / 100
+                      : 0;
+                    // Cards show the list price; discounts appear in the checkout box.
+                    const amount = Number.isInteger(originalPrice)
+                      ? originalPrice.toFixed(0)
+                      : originalPrice.toFixed(2);
+                    const isCurrentPlan =
+                      !!currentSubscription?.planId &&
+                      currentSubscription.planId === plan.id;
+                    const isDowngrade =
+                      !!currentSubscription?.planId &&
+                      originalPrice < currentPlanPrice;
+                    const recommended = !!plan.metadata?.recommended;
+                    const features = planFeatureLines(plan.metadata);
+
+                    return (
+                      <Flex
+                        key={plan.id}
+                        direction="column"
+                        bg={cardBg}
+                        borderRadius="20px"
+                        border={
+                          recommended
+                            ? `2px solid ${accentGold}`
+                            : `1px solid ${borderGold}`
+                        }
+                        boxShadow={
+                          recommended
+                            ? "0 18px 36px rgba(0,0,0,0.08)"
+                            : "0 8px 20px rgba(0,0,0,0.04)"
+                        }
+                        p={{ base: 6, md: 7 }}
+                        transition="transform 0.2s ease, box-shadow 0.2s ease"
+                        _hover={{
+                          transform: "translateY(-4px)",
+                          boxShadow: "0 22px 40px rgba(0,0,0,0.10)",
+                        }}
+                      >
+                        {/* Badges (one row, never overlapping) */}
+                        <Flex
+                          gap={2}
+                          wrap="wrap"
+                          minH={{ base: 0, md: "22px" }}
+                          mb={{ base: recommended || isCurrentPlan ? 3 : 0, md: 3 }}
                         >
-                          <Button
-                            mt={3}
-                            size="lg"
-                            width="full"
-                            borderRadius="full"
-                            bg={
-                              plan.metadata?.recommended
-                                ? accentGold
-                                : "transparent"
-                            }
-                            color={
-                              plan.metadata?.recommended ? "white" : accentGold
-                            }
-                            border={`2px solid ${accentGold}`}
-                            _hover={{
-                              bg: plan.metadata?.recommended
-                                ? "#b89350"
-                                : accentGold,
-                              color: "white",
-                            }}
-                            transition="all 0.3s ease"
-                            isDisabled={isCurrentPlan || isDowngrade}
-                            onClick={() =>
-                              plan.isDemo ? tryDemo(plan) : openCheckout(plan)
-                            }
-                            isLoading={loadingPlan === plan.id}
-                          >
-                            {loadingPlan === plan.id
-                              ? plan.isDemo
-                                ? "Starting..."
-                                : "Redirecting..."
-                              : isCurrentPlan
-                                ? "Current Plan"
-                                : plan.isDemo
-                                  ? "Try free demo"
+                          {recommended && (
+                            <Badge bg={accentGold} color="white" borderRadius="full" px={3} py={0.5}>
+                              Recommended
+                            </Badge>
+                          )}
+                          {isCurrentPlan && (
+                            <Badge bg="#38A169" color="white" borderRadius="full" px={3} py={0.5}>
+                              Current Plan
+                            </Badge>
+                          )}
+                        </Flex>
+
+                        <Heading
+                          as="h3"
+                          fontSize="2xl"
+                          fontWeight="800"
+                          color={recommended ? textGold : "gray.800"}
+                          noOfLines={1}
+                          title={plan.name}
+                        >
+                          {plan.name}
+                        </Heading>
+
+                        <HStack align="baseline" spacing={1} mt={2}>
+                          <Text m={0} fontSize="4xl" fontWeight={900} color={accentGold} lineHeight="1.1">
+                            ${amount}
+                          </Text>
+                          <Text m={0} color="gray.500" fontSize="sm">
+                            CAD
+                          </Text>
+                        </HStack>
+
+                        <Text m={0} mt={2} fontSize="sm" color="gray.600" minH="20px" noOfLines={2}>
+                          {plan.description || ""}
+                        </Text>
+
+                        <Divider my={5} borderColor="rgba(197,165,114,0.25)" />
+
+                        {/* What's included (Stripe metadata feature_1, …) */}
+                        <Stack spacing={3} flex="1">
+                          {features.map((line) => (
+                            <HStack key={line} spacing={3} align="flex-start">
+                              <Flex
+                                bg={accentGold}
+                                w="18px"
+                                h="18px"
+                                borderRadius="full"
+                                align="center"
+                                justify="center"
+                                flexShrink={0}
+                                mt="2px"
+                              >
+                                <Icon as={CheckIcon} color="white" boxSize="10px" />
+                              </Flex>
+                              <Text m={0} fontSize="sm" color="gray.700" lineHeight="1.45">
+                                {line}
+                              </Text>
+                            </HStack>
+                          ))}
+                        </Stack>
+
+                        {/* Action, always at the bottom of the card */}
+                        <Box mt={7}>
+                          {!signedIn ? (
+                            signInButton("Sign in to continue")
+                          ) : (
+                            <Tooltip
+                              label={isDowngrade ? "Downgrades are not supported" : ""}
+                              isDisabled={!isDowngrade}
+                            >
+                              <Button
+                                size="md"
+                                width="full"
+                                borderRadius="full"
+                                bg={recommended ? accentGold : "transparent"}
+                                color={recommended ? "white" : textGold}
+                                border={`2px solid ${accentGold}`}
+                                _hover={{
+                                  bg: recommended ? "#b89350" : accentGold,
+                                  color: "white",
+                                }}
+                                isDisabled={isCurrentPlan || isDowngrade}
+                                onClick={() => openCheckout(plan)}
+                                isLoading={loadingPlan === plan.id}
+                                loadingText="Redirecting..."
+                              >
+                                {isCurrentPlan
+                                  ? "Current Plan"
                                   : isDowngrade
                                     ? "Not Available"
                                     : currentSubscription
                                       ? "Upgrade"
                                       : plan.metadata?.cta_text || "Choose"}
-                          </Button>
-                        </Tooltip>
-                      )}
-                    </HStack>
-                  </VStack>
-                </Box>
-              );
-            })}
-          </Stack>
+                              </Button>
+                            </Tooltip>
+                          )}
+                        </Box>
+                      </Flex>
+                    );
+                  })}
+                </SimpleGrid>
+              </>
+            );
+          })()}
 
           <Text fontSize="sm" color="gray.500" mt={6} textAlign="center">
             Prices shown in CAD. All plans include secure storage and
