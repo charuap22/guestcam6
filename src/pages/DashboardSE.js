@@ -1,4 +1,5 @@
   // src/pages/DashboardSE.js
+import { useEventAllowance } from "../hooks/useEventAllowance";
 import EventSwitcher from "../components/EventSwitcher";
 import CoverImage from "../components/CoverImage";
   import React, { useEffect, useState, useRef } from "react";
@@ -49,7 +50,6 @@ import CoverImage from "../components/CoverImage";
   import { useEvent } from "../hooks/useEvent";
   import { useFirestore } from "../hooks/useFirestore";
   import { pickOwnerEvent } from "../context/EventContext";
-  import { projectFunctions } from "../firebase/config";
 
   export default function DashboardSE() {
     const history = useHistory();
@@ -75,8 +75,9 @@ import CoverImage from "../components/CoverImage";
     const { changeEvent, eventId: selectedEventId } = useEvent();
 
     const [firstEvent, setFirstEvent] = useState(null);
-    // How many events the host's package allows / has used (createEvent limits).
-    const [allowance, setAllowance] = useState(null);
+    // How many events the host's package allows / has used (createEvent limits),
+    // read straight from Firestore so the switcher shows right away.
+    const allowance = useEventAllowance(user && !user.isAnonymous ? user.uid : null);
     const [overlayAlpha, setOverlayAlpha] = useState(0.3);
 
     const [loadingDelete, setLoadingDelete] = useState(false);
@@ -150,18 +151,6 @@ import CoverImage from "../components/CoverImage";
     }, [userEvents, selectedEventId, changeEvent]);
 
     const ownedEvents = (userEvents || []).filter((e) => e.deleted !== true);
-
-    useEffect(() => {
-      if (!user || user.isAnonymous) return;
-      let cancelled = false;
-      projectFunctions
-        .httpsCallable("getEventAllowance")()
-        .then(({ data }) => !cancelled && setAllowance(data))
-        .catch((err) => console.error("Event allowance:", err));
-      return () => {
-        cancelled = true;
-      };
-    }, [user, ownedEvents.length]);
 
     const showEventSwitcher =
       ownedEvents.length > 1 || (allowance && allowance.allowed > 1);

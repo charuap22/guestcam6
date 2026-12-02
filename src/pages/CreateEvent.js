@@ -1,6 +1,7 @@
 import React from "react";
+import { useEventAllowance } from "../hooks/useEventAllowance";
 import { coverImageProblem, coverUploadErrorMessage } from "../utils/coverImage";
-import { useState, useEffect, useRef } from "react";
+import { useState, useRef } from "react";
 
 import { useHistory } from "react-router-dom";
 import { projectStorage, projectFunctions } from "../firebase/config";
@@ -42,9 +43,10 @@ const CreateEvent = () => {
   const history = useHistory();
   const toast = useToast();
 
-  // 🔹 How many events the package allows / has used (server: getEventAllowance)
-  const [loadingCheck, setLoadingCheck] = useState(true);
-  const [allowance, setAllowance] = useState(null);
+  // 🔹 How many events the package allows / has used (read from Firestore;
+  // the createEvent function enforces it on submit)
+  const allowance = useEventAllowance(user?.uid);
+  const loadingCheck = !!user?.uid && allowance === null;
   const [error, setError] = useState(null);
   const [isPending, setIsPending] = useState(false);
   // 🔹 Form fields
@@ -81,24 +83,6 @@ const CreateEvent = () => {
     "Private Party",
     "Other",
   ];
-
-  // ✅ Check how many events (Main Gallery + albums) the package allows
-  useEffect(() => {
-    if (!user?.uid) return;
-    let cancelled = false;
-    setLoadingCheck(true);
-    projectFunctions
-      .httpsCallable("getEventAllowance")()
-      .then(({ data }) => !cancelled && setAllowance(data))
-      .catch((err) => {
-        console.error("Error checking event allowance:", err);
-        // Let the form show; the server still enforces the limit on create.
-      })
-      .finally(() => !cancelled && setLoadingCheck(false));
-    return () => {
-      cancelled = true;
-    };
-  }, [user?.uid]);
 
   const limitReached = allowance && !allowance.canCreate;
   const creatingAlbum = allowance && allowance.used > 0;
