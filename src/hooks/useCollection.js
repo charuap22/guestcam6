@@ -1,5 +1,5 @@
 // src/hooks/useCollection.js
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { projectFirestore } from "../firebase/config";
 
 export const useCollection = (collection, _query, _orderBy) => {
@@ -7,9 +7,16 @@ export const useCollection = (collection, _query, _orderBy) => {
   const [error, setError] = useState(null);
   const [isPending, setIsPending] = useState(false);
 
-  // keep stable references so effect doesn't re-run because arrays are recreated
-  const query = useRef(_query).current;
-  const orderBy = useRef(_orderBy).current;
+  // Callers pass new array literals on every render, so compare by value:
+  // the listener restarts only when the query really changes (e.g. the page
+  // switched to another event/album), not on every render. (Keeping the
+  // first query forever made album switching show the old album's photos.)
+  const queryKey = JSON.stringify(_query ?? null);
+  const orderKey = JSON.stringify(_orderBy ?? null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const query = useMemo(() => _query, [queryKey]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const orderBy = useMemo(() => _orderBy, [orderKey]);
 
   useEffect(() => {
     // If no collection or no valid query (we call hook unconditionally from component),
@@ -41,6 +48,8 @@ export const useCollection = (collection, _query, _orderBy) => {
       ref = ref.orderBy(...orderBy);
     }
 
+    // Don't keep showing the previous query's results while the new ones load.
+    setDocuments(null);
     setIsPending(true);
 
     const unsubscribe = ref.onSnapshot(
