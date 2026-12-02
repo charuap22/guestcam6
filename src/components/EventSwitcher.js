@@ -38,7 +38,10 @@ function KindBadge({ isMain }) {
       colorScheme={isMain ? "yellow" : "gray"}
       variant="subtle"
       fontSize="0.7em"
+      lineHeight="1.6"
+      px={2}
       flexShrink={0}
+      alignSelf="center"
     >
       {isMain ? "Main Gallery" : "Album"}
     </Badge>
@@ -54,7 +57,7 @@ export default function EventSwitcher({ events, currentId, onSelect, label = "Sh
 
   const currentContent = (
     <Flex align="center" gap={2} minW={0} wrap="wrap">
-      <Text as="span" fontWeight="700" wordBreak="break-word" textAlign="left">
+      <Text as="span" m={0} lineHeight="1.4" fontWeight="700" wordBreak="break-word" textAlign="left">
         {current.eventName || "Untitled event"}
       </Text>
       <KindBadge isMain={current.isMain} />
@@ -63,7 +66,7 @@ export default function EventSwitcher({ events, currentId, onSelect, label = "Sh
 
   return (
     <Flex align="center" gap={3} wrap="wrap" minW={0} {...boxProps}>
-      <Text fontWeight="600" color="gray.600" flexShrink={0}>
+      <Text as="span" m={0} fontWeight="600" color="gray.600" flexShrink={0}>
         {label}
       </Text>
       {ordered.length <= 1 ? (
@@ -97,7 +100,13 @@ export default function EventSwitcher({ events, currentId, onSelect, label = "Sh
                 bg={ev.id === current.id ? "#FBF6EC" : undefined}
               >
                 <Flex justify="space-between" align="center" w="100%" gap={4}>
-                  <Text fontWeight={ev.id === current.id ? "700" : "500"} wordBreak="break-word">
+                  <Text
+                    as="span"
+                    m={0}
+                    lineHeight="1.4"
+                    fontWeight={ev.id === current.id ? "700" : "500"}
+                    wordBreak="break-word"
+                  >
                     {ev.eventName || "Untitled event"}
                   </Text>
                   <KindBadge isMain={ev.isMain} />
