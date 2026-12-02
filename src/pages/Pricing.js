@@ -354,13 +354,21 @@ export default function GuestPovPricing() {
     }
   };
 
-  // What the checkout box shows for a plan with the current discount code.
-  // Same arithmetic the server uses (functions/activation.js priceCheckout);
-  // the server's price is the one that counts.
-  const priceSummary = (plan, couponData = coupon) => {
+  // What the checkout box shows for a plan with the current discount code and
+  // referral. Same arithmetic the server uses (functions/activation.js
+  // priceCheckout): the bigger of the coupon and the referral's customer
+  // discount applies, they don't add up. The server's price is the one that
+  // counts.
+  const priceSummary = (plan, couponData = coupon, affiliate = referral) => {
     const original = Number(plan?.prices?.[0]?.unit_amount || 0) / 100;
-    const percent =
+    const couponPercent =
       couponData?.type === "percentage" ? Number(couponData.value) || 0 : 0;
+    const referralRaw = Number(affiliate?.customerDiscount);
+    const referralPercent =
+      referralRaw > 0 && referralRaw <= 100 ? referralRaw : 0;
+    const useCoupon = couponPercent > 0 && couponPercent >= referralPercent;
+    const percent = useCoupon ? couponPercent : referralPercent;
+    const source = percent > 0 ? (useCoupon ? "coupon" : "referral") : null;
     const discount = Math.round(original * percent) / 100;
     const afterDiscount = original - discount;
     const credit = currentSubscription?.planId
@@ -369,6 +377,8 @@ export default function GuestPovPricing() {
     return {
       original,
       percent,
+      source,
+      bothOffered: couponPercent > 0 && referralPercent > 0,
       discount,
       credit,
       total: Math.max(0, afterDiscount - credit),
@@ -382,6 +392,9 @@ export default function GuestPovPricing() {
     setCouponError("");
     setReferralError("");
     setCheckoutPlan(plan);
+    // A referral code from a ?ref= link: check it now so its discount shows.
+    const typed = referralCode.trim().toUpperCase();
+    if (typed && typed !== referral?.code) applyReferral(typed);
   };
 
   const closeCheckout = () => {
@@ -964,7 +977,9 @@ export default function GuestPovPricing() {
                           summary.discount > 0 && (
                             <Flex justify="space-between" color="green.600">
                               <Text>
-                                Discount ({coupon.code}, {summary.percent}% off)
+                                {summary.source === "referral"
+                                  ? `Referral discount (${referral.code}, ${summary.percent}% off)`
+                                  : `Discount (${coupon.code}, ${summary.percent}% off)`}
                               </Text>
                               <Text>−{formatCad(summary.discount)}</Text>
                             </Flex>
@@ -983,6 +998,11 @@ export default function GuestPovPricing() {
                             {isGift ? "Free" : `${formatCad(summary.total)} CAD`}
                           </Text>
                         </Flex>
+                        {!isGift && summary.bothOffered && (
+                          <Text color="gray.500" fontSize="xs">
+                            Discounts don't combine; the bigger one is used.
+                          </Text>
+                        )}
                         {!isGift && (
                           <Text color="gray.500" fontSize="xs">
                             Tax, if any, is added on the payment page.
@@ -1084,6 +1104,8 @@ export default function GuestPovPricing() {
                         {referral && !referralError && (
                           <Text color="green.600" fontSize="sm" mt={1}>
                             Referred by {referral.name}
+                            {Number(referral.customerDiscount) > 0 &&
+                              ` · ${Number(referral.customerDiscount)}% off for you`}
                           </Text>
                         )}
                         {referralError && (

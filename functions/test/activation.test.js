@@ -522,6 +522,49 @@ describe("createCheckout (callable) + payments checked against the quote", () =>
     assert.equal(await get("customers/alice/purchases/pi_q7"), undefined);
   });
 
+  it("a referral code with a customer discount lowers the price automatically", async () => {
+    await db.doc("affiliates/aff1").update({customerDiscount: 15});
+    const res = await checkout("alice", {planId: "basic", affiliateCode: "friend"});
+    assert.equal(res.amount, 41.65);
+    const quote = await get(`checkoutQuotes/${res.sessionId}`);
+    assert.equal(quote.amountCents, 4165);
+    assert.equal(quote.discountSource, "referral");
+    assert.equal(quote.referralDiscountPercent, 15);
+    assert.equal(quote.couponId, null);
+    assert.equal(started[0].session.line_items[0].price_data.unit_amount, 4165);
+    assert.equal(started[0].session.metadata.referralDiscount, "15");
+
+    // Paying the quote activates; the affiliate's sale is the discounted price.
+    const pay1 = await pay("alice", "pi_ref1", quoted(res.sessionId, {amount: 4165, amount_received: 4165}));
+    assert.equal(pay1.status, "activated");
+    assert.equal((await get("customers/alice/purchases/pi_ref1")).price, 41.65);
+    assert.equal((await get("affiliateSales/sale_pi_ref1")).saleAmount, 41.65);
+  });
+
+  it("coupon and referral discounts don't stack: the bigger one applies", async () => {
+    await db.doc("affiliates/aff1").update({customerDiscount: 15});
+    const referralWins = await checkout("alice", {planId: "basic", couponCode: "SAVE10", affiliateCode: "FRIEND"});
+    assert.equal(referralWins.amount, 41.65);
+    const q1 = await get(`checkoutQuotes/${referralWins.sessionId}`);
+    assert.equal(q1.discountSource, "referral");
+    assert.equal(q1.couponId, null); // the coupon isn't used up
+
+    await db.doc("affiliates/aff1").update({customerDiscount: 5});
+    const couponWins = await checkout("alice", {planId: "basic", couponCode: "SAVE10", affiliateCode: "FRIEND"});
+    assert.equal(couponWins.amount, 44.1);
+    const q2 = await get(`checkoutQuotes/${couponWins.sessionId}`);
+    assert.equal(q2.discountSource, "coupon");
+    assert.equal(q2.couponId, "SAVE10");
+  });
+
+  it("no referral discount from inactive affiliates, unknown codes or bad values", async () => {
+    await db.doc("affiliates/aff2").update({customerDiscount: 50});
+    assert.equal((await checkout("alice", {planId: "basic", affiliateCode: "OLD"})).amount, 49);
+    assert.equal((await checkout("alice", {planId: "basic", affiliateCode: "NOPE"})).amount, 49);
+    await db.doc("affiliates/aff1").update({customerDiscount: 150});
+    assert.equal((await checkout("alice", {planId: "basic", affiliateCode: "FRIEND"})).amount, 49);
+  });
+
   it("payments without a quote fall back to today's price", async () => {
     const res = await pay("alice", "pi_old", payment({metadata: {checkoutSessionId: "cs1"}}));
     assert.equal(res.status, "activated");

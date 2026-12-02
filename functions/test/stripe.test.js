@@ -301,6 +301,7 @@ describe("customers and checkout sessions", () => {
           chargedAmount: "49.00",
           couponCode: "",
           affiliateCode: "FRIEND",
+          referralDiscount: "",
           upgrade: "false",
           oldPlanId: "",
         },

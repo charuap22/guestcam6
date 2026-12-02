@@ -18,7 +18,13 @@ const {
   handleWebhookRequest,
   stripeCheckoutStarter,
 } = require("./stripe");
-const {AdminError, adminDeleteUser, adminUpdateUser} = require("./admin");
+const {
+  AdminError,
+  adminDeleteEventContent,
+  adminDeleteMedia,
+  adminDeleteUser,
+  adminUpdateUser,
+} = require("./admin");
 
 admin.initializeApp();
 
@@ -217,6 +223,57 @@ exports.adminDeleteUser = functions
       functions.logger.info("Admin deleted user", {
         by: context.auth.uid,
         deleteContent: data && data.deleteContent === true,
+        ...result,
+      });
+      return result;
+    }),
+  );
+
+/**
+ * Admin panel: delete one photo, video or guestbook message and its file(s).
+ * Site admin only.
+ */
+exports.adminDeleteMedia = functions.https.onCall((data, context) =>
+  runAdminAction("adminDeleteMedia", async () => {
+    const bucket = admin.storage().bucket();
+    const result = await adminDeleteMedia(
+      {
+        db: admin.firestore(),
+        bucketName: bucket.name,
+        deleteStorageFile: (path) =>
+          bucket.file(path).delete({ignoreNotFound: true}),
+      },
+      context.auth && context.auth.uid,
+      data || {},
+    );
+    functions.logger.info("Admin deleted media", {
+      by: context.auth.uid,
+      ...result,
+    });
+    return result;
+  }),
+);
+
+/**
+ * Admin panel: delete all photos, videos and guestbook messages of an event
+ * (e.g. after it expired) to free storage. The event stays. Site admin only.
+ */
+exports.adminDeleteEventContent = functions
+  .runWith({timeoutSeconds: 540, memory: "512MB"})
+  .https.onCall((data, context) =>
+    runAdminAction("adminDeleteEventContent", async () => {
+      const bucket = admin.storage().bucket();
+      const result = await adminDeleteEventContent(
+        {
+          db: admin.firestore(),
+          deleteStoragePrefix: (prefix) =>
+            bucket.deleteFiles({prefix, force: true}),
+        },
+        context.auth && context.auth.uid,
+        data || {},
+      );
+      functions.logger.info("Admin deleted event content", {
+        by: context.auth.uid,
         ...result,
       });
       return result;

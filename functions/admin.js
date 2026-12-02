@@ -214,16 +214,8 @@ async function adminDeleteUser({db, auth, deleteStoragePrefix}, callerUid,
   if (data.deleteContent === true) {
     const events = await eventsOwnedBy(db, uid);
     for (const event of events) {
-      for (const name of MEDIA_COLLECTIONS) {
-        const docs = await db
-          .collection(name)
-          .where("eventId", "==", event.id)
-          .get();
-        result.mediaDocsDeleted += await deleteDocs(db, docs.docs);
-      }
-      for (const prefix of eventStoragePrefixes(event.id)) {
-        await deleteStoragePrefix(prefix);
-      }
+      result.mediaDocsDeleted +=
+        await deleteEventContent(db, deleteStoragePrefix, event.id);
       await event.ref.delete();
       result.eventsDeleted++;
     }
@@ -243,6 +235,144 @@ async function adminDeleteUser({db, auth, deleteStoragePrefix}, callerUid,
 }
 
 /**
+ * Delete every photo, video and guestbook message of one event: the
+ * Firestore docs and the files in the event's Storage folders.
+ * @param {FirebaseFirestore.Firestore} db
+ * @param {function(string): Promise} deleteStoragePrefix
+ * @param {string} eventId
+ * @return {Promise<number>} media docs deleted
+ */
+async function deleteEventContent(db, deleteStoragePrefix, eventId) {
+  let deleted = 0;
+  for (const name of MEDIA_COLLECTIONS) {
+    const docs = await db
+      .collection(name)
+      .where("eventId", "==", eventId)
+      .get();
+    deleted += await deleteDocs(db, docs.docs);
+  }
+  for (const prefix of eventStoragePrefixes(eventId)) {
+    await deleteStoragePrefix(prefix);
+  }
+  return deleted;
+}
+
+/**
+ * Free storage for an event (e.g. after it has expired): delete all its
+ * photos, videos and guestbook messages. The event itself stays, with
+ * contentDeletedAt / contentDeletedBy recorded on it; its cover image stays.
+ *
+ * @param {object} deps {db, deleteStoragePrefix(prefix)}
+ * @param {string} callerUid
+ * @param {object} data {eventId}
+ * @return {Promise<object>} {eventId, mediaDocsDeleted}
+ */
+async function adminDeleteEventContent({db, deleteStoragePrefix}, callerUid,
+    data) {
+  await assertSiteAdmin(db, callerUid);
+  const eventId = cleanUid(data && data.eventId);
+  if (!eventId) throw new AdminError("invalid-argument", "Missing event.");
+  const eventRef = db.collection("events").doc(eventId);
+  if (!(await eventRef.get()).exists) {
+    throw new AdminError("not-found", "Event not found.");
+  }
+
+  const mediaDocsDeleted =
+    await deleteEventContent(db, deleteStoragePrefix, eventId);
+  await eventRef.update({
+    contentDeletedAt: new Date(),
+    contentDeletedBy: callerUid,
+  });
+  return {eventId, mediaDocsDeleted};
+}
+
+// Fields holding Storage download URLs, per media collection.
+const MEDIA_URL_FIELDS = {
+  gallery: ["url"],
+  videos: ["url", "thumbUrl", "previewUrl"],
+  guestbook: ["mediaUrl"],
+};
+// Only files in these folders are ever deleted by adminDeleteMedia.
+const MEDIA_FOLDERS = /^(gallery|videos|guestbook|thumbnails|previews)\//;
+
+/**
+ * The object path inside a Firebase Storage download URL, or "" when the URL
+ * isn't one for our bucket.
+ * @param {*} url
+ * @param {string=} bucketName
+ * @return {string}
+ */
+function storagePathFromUrl(url, bucketName) {
+  if (typeof url !== "string" || !url) return "";
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname !== "firebasestorage.googleapis.com") return "";
+    const match = parsed.pathname.match(/^\/v0\/b\/([^/]+)\/o\/(.+)$/);
+    if (!match || (bucketName && match[1] !== bucketName)) return "";
+    return decodeURIComponent(match[2]);
+  } catch (err) {
+    return "";
+  }
+}
+
+/**
+ * Delete one photo (gallery), video (videos) or guestbook message, with its
+ * file(s) in Storage (a video's thumbnail and preview too). Deleting
+ * something that's already gone is not an error.
+ *
+ * @param {object} deps {db, deleteStorageFile(path), bucketName}
+ * @param {string} callerUid
+ * @param {object} data {collection: "gallery"|"videos"|"guestbook", id}
+ * @return {Promise<object>} {deleted, collection, id, filesDeleted, eventId}
+ */
+async function adminDeleteMedia({db, deleteStorageFile, bucketName}, callerUid,
+    data) {
+  await assertSiteAdmin(db, callerUid);
+
+  const name = data && data.collection;
+  const fields = MEDIA_URL_FIELDS[name];
+  if (!fields) throw new AdminError("invalid-argument", "Unknown media type.");
+  const id = cleanUid(data.id);
+  if (!id) throw new AdminError("invalid-argument", "Missing item.");
+
+  const ref = db.collection(name).doc(id);
+  const snap = await ref.get();
+  if (!snap.exists) {
+    return {
+      deleted: false,
+      collection: name,
+      id,
+      filesDeleted: 0,
+      eventId: null,
+    };
+  }
+  const doc = snap.data();
+
+  const paths = new Set();
+  fields.forEach((field) => {
+    const path = storagePathFromUrl(doc[field], bucketName);
+    if (path) paths.add(path);
+  });
+  if (typeof doc.storagePath === "string") paths.add(doc.storagePath);
+
+  let filesDeleted = 0;
+  for (const path of paths) {
+    if (!MEDIA_FOLDERS.test(path)) continue;
+    await deleteStorageFile(path);
+    filesDeleted++;
+  }
+  await ref.delete();
+
+  return {
+    deleted: true,
+    collection: name,
+    id,
+    filesDeleted,
+    eventId: doc.eventId || null,
+  };
+}
+
+/**
  * @param {FirebaseFirestore.Firestore} db
  * @param {FirebaseFirestore.QueryDocumentSnapshot[]} docs
  * @return {Promise<number>} how many were deleted
@@ -258,7 +388,10 @@ async function deleteDocs(db, docs) {
 
 module.exports = {
   AdminError,
+  adminDeleteEventContent,
+  adminDeleteMedia,
   adminDeleteUser,
+  storagePathFromUrl,
   adminUpdateUser,
   eventStoragePrefixes,
 };

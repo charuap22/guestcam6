@@ -184,19 +184,33 @@ function couponProblem(couponDoc, asOfMs) {
 }
 
 /**
+ * The customer discount an affiliate's referral code gives (affiliates/{id}
+ * .customerDiscount, a percentage set in the admin panel), or 0.
+ * @param {FirebaseFirestore.QueryDocumentSnapshot|null} affiliateDoc
+ * @return {number}
+ */
+function referralDiscountPercent(affiliateDoc) {
+  if (!affiliateDoc) return 0;
+  const value = Number(affiliateDoc.get("customerDiscount"));
+  return Number.isFinite(value) && value > 0 && value <= 100 ? value : 0;
+}
+
+/**
  * The amount to charge for `planId`, the way Pricing.js shows it: the plan's
- * first price, minus a valid percentage coupon, minus the customer's latest
+ * first price, minus the bigger of a valid percentage coupon and the referral
+ * code's customer discount (they don't stack), minus the customer's latest
  * purchase price as upgrade credit.
  *
  * @param {FirebaseFirestore.Transaction} tx
  * @param {FirebaseFirestore.Firestore} db
  * @param {string} uid
- * @param {object} opts {planId, couponCode, asOf: Date}
+ * @param {object} opts {planId, couponCode, affiliateCode, asOf: Date}
  * @return {Promise<object>} pricing details (see return statement)
  */
 async function priceCheckout(tx, db, uid, opts) {
   const plan = await loadPlan(tx, db, opts.planId);
   const couponDoc = await findCoupon(tx, db, opts.couponCode);
+  const affiliateDoc = await findActiveAffiliate(tx, db, opts.affiliateCode);
   const latestPurchase = await tx.get(
     db
       .collection("customers")
@@ -209,8 +223,15 @@ async function priceCheckout(tx, db, uid, opts) {
   const problem = opts.couponCode ?
     couponProblem(couponDoc, opts.asOf.getTime()) :
     null;
-  const discountPercent =
+  const couponPercent =
     opts.couponCode && !problem ? Number(couponDoc.get("value")) : 0;
+  const referralPercent = referralDiscountPercent(affiliateDoc);
+  // The bigger discount wins; a coupon wins a tie (so its use is counted).
+  const useCoupon = couponPercent > 0 && couponPercent >= referralPercent;
+  const discountPercent = useCoupon ? couponPercent : referralPercent;
+  const discountSource = discountPercent > 0 ?
+    (useCoupon ? "coupon" : "referral") :
+    null;
   const originalPrice = plan.unitAmount / 100;
   const discountedPrice =
     originalPrice - (originalPrice * discountPercent) / 100;
@@ -224,9 +245,11 @@ async function priceCheckout(tx, db, uid, opts) {
   return {
     planName: plan.planName,
     unitAmount: plan.unitAmount,
-    couponDoc: discountPercent > 0 ? couponDoc : null,
+    couponDoc: useCoupon ? couponDoc : null,
     couponProblem: problem,
     discountPercent,
+    discountSource,
+    referralPercent: discountSource === "referral" ? referralPercent : 0,
     discountedPrice,
     previousPlanId: previous ? previous.get("planId") || null : null,
     currentPlanPrice,
@@ -276,6 +299,7 @@ async function createCheckout(db, uid, data, now, siteUrl, startCheckout) {
     const price = await priceCheckout(tx, db, uid, {
       planId,
       couponCode,
+      affiliateCode,
       asOf: now,
     }).catch((err) => {
       if (err instanceof ActivationError) {
@@ -318,6 +342,8 @@ async function createCheckout(db, uid, data, now, siteUrl, startCheckout) {
       planName: price.planName,
       unitAmount: price.unitAmount,
       discountPercent: price.discountPercent,
+      discountSource: price.discountSource,
+      referralDiscountPercent: price.referralPercent,
       couponId,
       couponCode: appliedCode || null,
       upgradeCreditCents: Math.round(price.currentPlanPrice * 100),
@@ -360,6 +386,9 @@ async function createCheckout(db, uid, data, now, siteUrl, startCheckout) {
         chargedAmount: (price.amountCents / 100).toFixed(2),
         couponCode: appliedCode,
         affiliateCode,
+        referralDiscount: price.referralPercent ?
+          String(price.referralPercent) :
+          "",
         upgrade: upgrade ? "true" : "false",
         oldPlanId: price.previousPlanId || "",
       },
@@ -552,6 +581,7 @@ async function activatePayment(db, admin, uid, paymentId, payment, now) {
         const price = await priceCheckout(tx, db, uid, {
           planId: order.planId,
           couponCode: order.couponCode,
+          affiliateCode: order.affiliateCode,
           asOf: paidAt,
         });
         expected = {

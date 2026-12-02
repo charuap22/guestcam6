@@ -7,7 +7,13 @@
 const {after, beforeEach, describe, it} = require("node:test");
 const assert = require("node:assert/strict");
 const admin = require("firebase-admin");
-const {adminDeleteUser, adminUpdateUser} = require("../admin");
+const {
+  adminDeleteEventContent,
+  adminDeleteMedia,
+  adminDeleteUser,
+  adminUpdateUser,
+  storagePathFromUrl,
+} = require("../admin");
 
 if (!process.env.FIRESTORE_EMULATOR_HOST) {
   throw new Error("Run via `npm test` (needs the Firestore emulator)");
@@ -177,5 +183,120 @@ describe("adminDeleteUser", () => {
     const res = await adminDeleteUser(deps(), "boss", {uid: "ann"});
     assert.equal(res.loginDeleted, false);
     assert.equal(await get("users/ann"), undefined);
+  });
+});
+
+describe("adminDeleteMedia", () => {
+  const BUCKET = "guestcam-test.firebasestorage.app";
+  const fileUrl = (path, bucket = BUCKET) =>
+    `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(path)}?alt=media&token=t`;
+  let deletedFiles;
+  const mediaDeps = () => ({
+    db,
+    bucketName: BUCKET,
+    deleteStorageFile: async (path) => {
+      deletedFiles.push(path);
+    },
+  });
+
+  beforeEach(async () => {
+    deletedFiles = [];
+    await Promise.all([
+      db.doc("gallery/p1").set({eventId: "e1", url: fileUrl("guestbook/e1/images/a b.jpg")}),
+      db.doc("videos/v2").set({
+        eventId: "e1",
+        storagePath: "guestbook/e1/videos/clip.mov",
+        url: fileUrl("guestbook/e1/videos/clip.mov"),
+        thumbUrl: fileUrl("thumbnails/e1/clip.jpg"),
+        previewUrl: fileUrl("previews/e1/clip.mp4"),
+      }),
+      db.doc("guestbook/t1").set({eventId: "e1", type: "text", content: "Hi"}),
+      db.doc("guestbook/i1").set({eventId: "e1", type: "image", mediaUrl: fileUrl("guestbook/e1/images/x.png")}),
+      db.doc("gallery/foreign").set({eventId: "e1", url: fileUrl("gallery/e1/y.jpg", "other-bucket")}),
+      db.doc("gallery/odd").set({eventId: "e1", url: fileUrl("featureImages/ann/cover.jpg")}),
+    ]);
+  });
+
+  it("only the site admin may call it", async () => {
+    await rejectsWith(adminDeleteMedia(mediaDeps(), "guest", {collection: "gallery", id: "p1"}), "permission-denied");
+    assert.ok(await get("gallery/p1"));
+    assert.deepEqual(deletedFiles, []);
+  });
+
+  it("deletes a photo and its file", async () => {
+    const res = await adminDeleteMedia(mediaDeps(), "boss", {collection: "gallery", id: "p1"});
+    assert.equal(res.deleted, true);
+    assert.equal(res.eventId, "e1");
+    assert.deepEqual(deletedFiles, ["guestbook/e1/images/a b.jpg"]);
+    assert.equal(await get("gallery/p1"), undefined);
+  });
+
+  it("deletes a video with its thumbnail and preview, each file once", async () => {
+    const res = await adminDeleteMedia(mediaDeps(), "boss", {collection: "videos", id: "v2"});
+    assert.equal(res.filesDeleted, 3);
+    assert.deepEqual(deletedFiles.sort(), [
+      "guestbook/e1/videos/clip.mov", "previews/e1/clip.mp4", "thumbnails/e1/clip.jpg",
+    ]);
+    assert.equal(await get("videos/v2"), undefined);
+  });
+
+  it("deletes text and photo guestbook messages", async () => {
+    await adminDeleteMedia(mediaDeps(), "boss", {collection: "guestbook", id: "t1"});
+    await adminDeleteMedia(mediaDeps(), "boss", {collection: "guestbook", id: "i1"});
+    assert.deepEqual(deletedFiles, ["guestbook/e1/images/x.png"]);
+    assert.equal(await get("guestbook/t1"), undefined);
+    assert.equal(await get("guestbook/i1"), undefined);
+  });
+
+  it("never touches files outside the media folders or in another bucket", async () => {
+    await adminDeleteMedia(mediaDeps(), "boss", {collection: "gallery", id: "foreign"});
+    await adminDeleteMedia(mediaDeps(), "boss", {collection: "gallery", id: "odd"});
+    assert.deepEqual(deletedFiles, []);
+    assert.equal(await get("gallery/foreign"), undefined);
+  });
+
+  it("rejects other collections; already-deleted items are fine", async () => {
+    await rejectsWith(adminDeleteMedia(mediaDeps(), "boss", {collection: "users", id: "ann"}), "invalid-argument");
+    await rejectsWith(adminDeleteMedia(mediaDeps(), "boss", {collection: "gallery", id: ""}), "invalid-argument");
+    const res = await adminDeleteMedia(mediaDeps(), "boss", {collection: "gallery", id: "nope"});
+    assert.equal(res.deleted, false);
+    assert.ok(await get("users/ann"));
+  });
+
+  it("reads storage paths from download URLs", () => {
+    assert.equal(storagePathFromUrl(fileUrl("guestbook/e1/a.jpg"), BUCKET), "guestbook/e1/a.jpg");
+    assert.equal(storagePathFromUrl("https://example.com/v0/b/x/o/a.jpg", BUCKET), "");
+    assert.equal(storagePathFromUrl("not a url", BUCKET), "");
+  });
+});
+
+describe("adminDeleteEventContent", () => {
+  it("only the site admin may call it", async () => {
+    await rejectsWith(adminDeleteEventContent(deps(), "guest", {eventId: "e1"}), "permission-denied");
+    assert.ok(await get("gallery/g1"));
+    assert.deepEqual(deletedPrefixes, []);
+  });
+
+  it("deletes all of one event's photos, videos and messages and keeps the event", async () => {
+    const res = await adminDeleteEventContent(deps(), "boss", {eventId: "e1"});
+    assert.deepEqual(res, {eventId: "e1", mediaDocsDeleted: 3});
+    for (const path of ["gallery/g1", "videos/v1", "guestbook/m1"]) {
+      assert.equal(await get(path), undefined, path);
+    }
+    const event = await get("events/e1");
+    assert.equal(event.eventName, "Wedding");
+    assert.ok(event.contentDeletedAt);
+    assert.equal(event.contentDeletedBy, "boss");
+    // Other events' media stays.
+    assert.ok(await get("gallery/g2"));
+    assert.ok(await get("gallery/keep"));
+    assert.deepEqual(deletedPrefixes.sort(), [
+      "gallery/e1/", "guestbook/e1/", "previews/e1/", "thumbnails/e1/", "videos/e1/",
+    ]);
+  });
+
+  it("rejects a missing or unknown event", async () => {
+    await rejectsWith(adminDeleteEventContent(deps(), "boss", {}), "invalid-argument");
+    await rejectsWith(adminDeleteEventContent(deps(), "boss", {eventId: "nope"}), "not-found");
   });
 });
