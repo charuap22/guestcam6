@@ -318,7 +318,9 @@ useEffect(() => {
 
       {/* ================= UPLOAD MODAL ================= */}
       <UniversalUploadModal
-        isOpen={uploadOpen}
+        maxFiles={demo.isDemo ? Math.max(0, demo.limit - demo.count) : null}
+          limitLabel="guestbook messages"
+          isOpen={uploadOpen}
         onClose={closeUpload}
         eventId={eventId}
         user={user}

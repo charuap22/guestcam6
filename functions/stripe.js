@@ -302,7 +302,7 @@ async function writePayment(db, paymentIntent, lineItems) {
  * @param {object} record productRecord() / priceRecord()
  */
 async function writeSynced(ref, record) {
-  const {FieldValue} = require("firebase-admin/firestore");
+  const {FieldPath, FieldValue} = require("firebase-admin/firestore");
   const snap = await ref.get();
   const removals = {};
   if (snap.exists) {
@@ -313,7 +313,11 @@ async function writeSynced(ref, record) {
     });
   }
   const data = {...record, ...removals};
-  await ref.set(data, {mergeFields: Object.keys(data)});
+  // FieldPath: metadata keys may contain dots, which a plain string path
+  // would treat as nesting.
+  await ref.set(data, {
+    mergeFields: Object.keys(data).map((k) => new FieldPath(k)),
+  });
 }
 
 /**
@@ -332,6 +336,12 @@ async function syncCatalog(db, stripe) {
     await writeSynced(products.doc(product.id), productRecord(product));
     productCount++;
   }
+  // The Free Demo plan isn't in Stripe; make sure its record exists (kept as
+  // it is when it does, so admin edits to its limits survive).
+  const {DEMO_PLAN_ID, DEMO_PRODUCT} = require("./demo");
+  const demoRef = products.doc(DEMO_PLAN_ID);
+  if (!(await demoRef.get()).exists) await demoRef.set(DEMO_PRODUCT);
+
   for await (const price of stripe.prices.list({limit: 100})) {
     const full = price.billing_scheme === "tiered" ?
       await stripe.prices.retrieve(price.id, {expand: ["tiers"]}) :

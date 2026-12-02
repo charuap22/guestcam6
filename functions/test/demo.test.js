@@ -140,6 +140,16 @@ describe("demo events and upload limits", () => {
     assert.equal(await get("guestbook/m2"), undefined);
   });
 
+  it("a guestbook message the host deleted frees the slot", async () => {
+    await activateDemoPlan(db, "dana", NOW);
+    const {eventId} = await newEvent();
+    await db.doc("guestbook/m1").set({eventId, type: "text", content: "Hi", deleted: true});
+    await db.doc("guestbook/m2").set({eventId, type: "text", content: "Again"});
+    const res = await enforceDemoLimit(deps(), "guestbook", await db.doc("guestbook/m2").get());
+    assert.equal(res.status, "within");
+    assert.ok(await get("guestbook/m2"));
+  });
+
   it("events without demoLimits are never touched", async () => {
     await db.doc("events/normal").set({adminId: "paid", eventName: "Paid"});
     for (let i = 1; i <= 5; i++) {

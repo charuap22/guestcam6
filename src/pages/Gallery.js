@@ -898,6 +898,8 @@ if (!eventLoading && !eventDoc) {
       {allowUpload && (
        
         <UniversalUploadModal
+          maxFiles={demo.isDemo ? Math.max(0, demo.limit - demo.count) : null}
+          limitLabel="photos"
           isOpen={uploadOpen}
           onClose={closeUpload}
           eventId={id}

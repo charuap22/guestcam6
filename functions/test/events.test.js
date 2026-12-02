@@ -110,13 +110,27 @@ describe("createEvent", () => {
     assert.equal((await get("users/finn")).eventId, first.eventId);
   });
 
-  it("archived events don't count; upgrading raises the limit", async () => {
+  it("archiving or deleting an event doesn't free a slot; upgrading does", async () => {
     const first = await createEvent(db, "lena", form("lena"), NOW);
     await db.doc(`events/${first.eventId}`).update({deleted: true});
-    await createEvent(db, "lena", form("lena"), NOW); // slot freed
     await rejectsWith(createEvent(db, "lena", form("lena"), NOW), "resource-exhausted");
+    await db.doc(`events/${first.eventId}`).delete(); // even fully deleted
+    await rejectsWith(createEvent(db, "lena", form("lena"), NOW), "resource-exhausted");
+    assert.equal((await get("users/lena")).eventsCreated, 1);
     await db.doc("users/lena").update({planId: "flex"});
-    assert.equal((await createEvent(db, "lena", form("lena"), NOW)).allowed, 3);
+    const next = await createEvent(db, "lena", form("lena"), NOW);
+    assert.equal(next.used, 2);
+    assert.equal(next.allowed, 3);
+    // The archived first event is gone, so this one becomes the Main Gallery.
+    assert.equal(next.isMainGallery, true);
+  });
+
+  it("existing customers without the counter are counted from their events", async () => {
+    await db.doc("events/old1").set({adminId: "finn", eventName: "Old 1"});
+    await db.doc("events/old2").set({adminId: "finn", eventName: "Old 2", deleted: true});
+    const res = await createEvent(db, "finn", form("finn"), NOW);
+    assert.equal(res.used, 3);
+    await rejectsWith(createEvent(db, "finn", form("finn"), NOW), "resource-exhausted");
   });
 
   it("concurrent creates can't both take the last slot", async () => {

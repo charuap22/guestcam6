@@ -439,6 +439,14 @@ describe("sync replaces Stripe-owned fields (deleted metadata keys disappear)", 
     assert.equal(doc.name, "Basic");
   });
 
+  it("metadata keys with dots are written as plain keys", async () => {
+    state.products.prod_basic = product({metadata: {"v1.2": "yes", feature_1: "A"}});
+    assert.equal((await deliver("product.updated", product())).status, 200);
+    const doc = await get("products/prod_basic");
+    assert.deepEqual(doc.metadata, {"v1.2": "yes", feature_1: "A"});
+    assert.equal(doc["stripe_metadata_v1.2"], "yes");
+  });
+
   it("price metadata is replaced the same way", async () => {
     await db.doc("products/prod_basic/prices/price_basic").set({
       unit_amount: 100, metadata: {old: "x"}, stripe_metadata_old: "x",
@@ -453,7 +461,7 @@ describe("sync replaces Stripe-owned fields (deleted metadata keys disappear)", 
 
   it("syncCatalog re-reads every product and price from Stripe", async () => {
     await db.doc("products/prod_basic").set({metadata: {stale: "1"}, stripe_metadata_stale: "1"});
-    await db.doc("products/demo").set({name: "Free Demo", active: true}); // not from Stripe: untouched
+    await db.doc("products/demo").set({name: "Free Demo", active: true, note: "edited"}); // not from Stripe: untouched
     state.products.prod_basic = product({metadata: {albums: "0"}});
     state.products.prod_max = product({id: "prod_max", name: "Max", metadata: {albums: "5"}});
     state.prices.price_basic = price();
@@ -464,6 +472,15 @@ describe("sync replaces Stripe-owned fields (deleted metadata keys disappear)", 
     assert.equal((await get("products/prod_basic")).stripe_metadata_stale, undefined);
     assert.equal((await get("products/prod_max")).name, "Max");
     assert.equal((await get("products/prod_max/prices/price_max")).unit_amount, 16500);
-    assert.equal((await get("products/demo")).name, "Free Demo");
+    assert.equal((await get("products/demo")).note, "edited");
+  });
+
+  it("syncCatalog creates the Free Demo plan record if it's missing", async () => {
+    state.products.prod_basic = product();
+    await syncCatalog(db, stripe);
+    const demo = await get("products/demo");
+    assert.equal(demo.name, "Free Demo");
+    assert.equal(demo.active, true);
+    assert.equal(demo.metadata.limit_photos, "3");
   });
 });

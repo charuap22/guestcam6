@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
+import { planFeatureLines } from "../utils/planFeatures";
 import { projectFirestore } from "../firebase/config";
 
 // How many events (Main Gallery + albums) the host's package allows and how
 // many they have, read straight from Firestore so it's ready as soon as the
 // page loads (no Cloud Function start-up wait). Same rule as
 // functions/events.js: allowed = 1 + products/{planId}.metadata.albums
-// (0 when unset), archived events don't count. The createEvent function
-// still enforces the limit when an event is created.
+// (0 when unset). Every event ever created counts, archived or deleted ones
+// too (users/{uid}.eventsCreated), so deleting doesn't free a slot. The
+// createEvent function enforces the limit when an event is created.
 //
 // Returns null while loading.
 export function useEventAllowance(uid) {
@@ -64,26 +66,22 @@ export function useEventAllowance(uid) {
 
   const metadata = (product || {}).metadata || {};
   const albums = Number(metadata.albums);
-  // Plan feature lines: Stripe metadata feature_1, feature_2, … in number
-  // order (leftover flag values like "1" skipped), as on the pricing page.
-  const features = Object.keys(metadata)
-    .filter((k) => k.startsWith("feature_"))
-    .filter((k) => !["1", "true", "yes", ""].includes(String(metadata[k]).trim().toLowerCase()))
-    .sort((x, y) => x.localeCompare(y, undefined, { numeric: true }))
-    .map((k) => String(metadata[k]).trim());
+  // Plan feature lines (feature_1, feature_2, …), as on the pricing page.
+  const features = planFeatureLines(metadata);
   const isDemo = planId === "demo";
   const num = (v, d) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : d);
   const allowed = product
     ? 1 + (Number.isFinite(albums) && albums >= 0 ? Math.floor(albums) : 0)
     : 0;
   const live = events.filter((e) => e.deleted !== true);
+  const used = Math.max(events.length, Number(userDoc && userDoc.eventsCreated) || 0);
 
   return {
     planId: product ? planId : null,
     planName: product ? product.name || (userDoc && userDoc.planName) || "" : null,
     allowed,
-    used: live.length,
-    canCreate: allowed > live.length,
+    used,
+    canCreate: allowed > used,
     features,
     isDemo,
     demoLimits: isDemo

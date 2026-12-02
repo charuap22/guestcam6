@@ -661,7 +661,7 @@ return (
 
           {/* What the plan includes (Stripe metadata feature_1, feature_2, …) */}
           {allowance?.features?.length > 0 && (
-            <Stack spacing={2}>
+            <Stack spacing={1}>
               {allowance.features.map((feature) => (
                 <HStack key={feature} spacing={2} align="flex-start">
                   <Text as="span" m={0} color="#C5A572" fontWeight="700" lineHeight="1.4">
@@ -680,9 +680,17 @@ return (
             <Box bg="#FBF6EC" borderRadius="md" px={3} py={2}>
               <Text m={0} fontSize="sm" color="gray.700">
                 <b>Events:</b> {allowance.used} of {allowance.allowed} used
-                {allowance.allowed > 1
-                  ? ` (Main Gallery + ${allowance.allowed - 1} album${allowance.allowed - 1 === 1 ? "" : "s"})`
-                  : " (Main Gallery)"}
+                {allowance.subscribedOn?.toDate && (
+                  <Text as="span" color="gray.500">
+                    {" · "}
+                    {allowance.isDemo ? "since " : "purchased "}
+                    {allowance.subscribedOn.toDate().toLocaleDateString(undefined, {
+                      year: "numeric",
+                      month: "short",
+                      day: "numeric",
+                    })}
+                  </Text>
+                )}
               </Text>
               {allowance.isDemo && allowance.demoLimits && (
                 <Text m={0} mt={1} fontSize="sm" color="gray.700">
@@ -693,25 +701,14 @@ return (
                   {allowance.demoLimits.messages === 1 ? "" : "s"}
                 </Text>
               )}
-              {allowance.subscribedOn?.toDate && (
-                <Text m={0} mt={1} fontSize="xs" color="gray.500">
-                  {allowance.isDemo ? "Started" : "Purchased"}{" "}
-                  {allowance.subscribedOn.toDate().toLocaleDateString(undefined, {
-                    year: "numeric",
-                    month: "short",
-                    day: "numeric",
-                  })}
-                </Text>
-              )}
             </Box>
           )}
 
-          {/* Sub text */}
-          <Text fontSize="sm" color="gray.600">
-            {allowance?.isDemo
-              ? "Upgrade to a package for more albums, photos and videos."
-              : "Need more albums? Upgrade any time."}
-          </Text>
+          {allowance?.isDemo && (
+            <Text fontSize="sm" color="gray.600" m={0}>
+              Upgrade for more albums, photos and videos.
+            </Text>
+          )}
 
           {/* CTA */}
           <Button

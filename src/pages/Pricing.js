@@ -1,4 +1,5 @@
 // src/pages/GuestPovPricing.js
+import { planFeatureLines } from "../utils/planFeatures";
 import React, { useEffect, useState, useCallback } from "react";
 import {
   Box,
@@ -39,6 +40,23 @@ import { useHistory } from "react-router-dom";
 import { getReferralCode, setReferralCode } from "../utils/referral";
 
 import { useLocation } from "react-router-dom";
+
+// Shown until the Free Demo's products/demo record exists (same text as
+// functions/demo.js DEMO_PRODUCT).
+const DEFAULT_DEMO_PLAN = {
+  id: "demo",
+  name: "Free Demo",
+  description: "Try GuestPov free",
+  isDemo: true,
+  prices: [],
+  metadata: {
+    albums: "0",
+    feature_1: "1 event (Main Gallery)",
+    feature_2: "Up to 3 photos, 1 video and 1 guestbook message",
+    feature_3: "Free, never expires",
+    feature_4: "Upgrade to any package any time",
+  },
+};
 
 export default function GuestPovPricing() {
   const location = useLocation();
@@ -128,12 +146,15 @@ export default function GuestPovPricing() {
         }),
       );
 
+      // The Free Demo card shows even before its products/demo record exists
+      // (the server creates it on the first "Try free demo"). A record that
+      // exists but is switched off (active: false) hides the card.
+      const list = plansData.filter(Boolean);
+      const demoDoc = plansSnapshot.docs.find((d) => d.id === "demo");
+      if (!demoDoc) list.push(DEFAULT_DEMO_PLAN);
+
       // Free Demo first, then the packages.
-      setPlans(
-        plansData
-          .filter(Boolean)
-          .sort((a, b) => Number(b.isDemo) - Number(a.isDemo)),
-      );
+      setPlans(list.sort((a, b) => Number(b.isDemo) - Number(a.isDemo)));
 
       setCurrentSubscription(
         purchaseSnapshot && !purchaseSnapshot.empty
@@ -827,18 +848,9 @@ export default function GuestPovPricing() {
                       {(() => {
                         const meta = plan.metadata || {};
 
-                        // Stripe metadata feature_1, feature_2, … in number
-                        // order. Leftover flag values ("1", "true") are skipped.
-                        const isFlag = (v) =>
-                          ["1", "true", "yes", ""].includes(
-                            String(v).trim().toLowerCase(),
-                          );
-                        const availableKeysInOrder = Object.keys(meta)
-                          .filter((k) => k.startsWith("feature_"))
-                          .filter((k) => !isFlag(meta[k]))
-                          .sort((a, b) =>
-                            a.localeCompare(b, undefined, { numeric: true }),
-                          );
+                        // Plan lines from Stripe metadata (feature_1, …);
+                        // see utils/planFeatures.js.
+                        const availableKeysInOrder = planFeatureLines(meta);
 
                         return availableKeysInOrder.map((key, index) => (
                           <ListItem
@@ -867,7 +879,7 @@ export default function GuestPovPricing() {
                             </Box>
 
                             <Text fontSize="md" color="gray.700" pl={1} mt={3}>
-                              {meta[key]}
+                              {key}
                             </Text>
                           </ListItem>
                         ));

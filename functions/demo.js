@@ -167,7 +167,11 @@ async function enforceDemoLimit(deps, name, snap) {
   if (!Number.isFinite(limit)) return {status: "not-demo"};
 
   const all = await db.collection(name).where("eventId", "==", eventId).get();
-  const ordered = all.docs.sort((a, b) =>
+  // Items the host deleted (guestbook messages are soft-deleted) free a slot.
+  const live = all.docs.filter((d) =>
+    d.get("deleted") !== true && d.get("isDeleted") !== true,
+  );
+  const ordered = live.sort((a, b) =>
     a.createTime.toMillis() - b.createTime.toMillis() ||
     a.id.localeCompare(b.id),
   );

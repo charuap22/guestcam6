@@ -656,7 +656,9 @@ const handleDelete = async (video) => {
 
       {/* upload */}
       <UniversalUploadModal
-        isOpen={uploadOpen}
+        maxFiles={demo.isDemo ? Math.max(0, demo.limit - demo.count) : null}
+          limitLabel="videos"
+          isOpen={uploadOpen}
         onClose={closeUpload}
         eventId={id}
         user={user}

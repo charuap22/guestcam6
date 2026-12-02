@@ -585,6 +585,10 @@ for (const mode of loadModes()) {
           await assertFails(setDoc(doc(alice, 'users/alice'), { gift: true }, { merge: true }));
           await assertFails(updateDoc(doc(alice, 'users/alice'), { demo: true }));
         });
+        it('customer cannot reset their event counter or "demo used" marker', async () => {
+          await assertFails(updateDoc(doc(alice, 'users/alice'), { eventsCreated: 0 }));
+          await assertFails(updateDoc(doc(alice, 'users/alice'), { demoStartedAt: null }));
+        });
         it('customer cannot cancel/alter an existing plan either', async () => {
           const bob = env.authenticatedContext('bob').firestore();
           await assertFails(updateDoc(doc(bob, 'users/bob'), { subscriptionStatus: 'canceled' }));

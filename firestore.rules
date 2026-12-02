@@ -237,7 +237,8 @@ service cloud.firestore {
     function planFields() {
       return [
         'planId', 'planName', 'price', 'subscribedOn',
-        'subscriptionEndDate', 'subscriptionStatus', 'gift', 'demo'
+        'subscriptionEndDate', 'subscriptionStatus', 'gift', 'demo', 'demoStartedAt',
+        'eventsCreated'
       ];
     }
 

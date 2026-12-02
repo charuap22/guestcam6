@@ -37,7 +37,14 @@ export function useDemoLimit(eventId, collectionName) {
       .collection(collectionName)
       .where("eventId", "==", eventId)
       .onSnapshot(
-        (snap) => setCount(snap.size),
+        // Items the host deleted (soft-deleted guestbook messages) don't count.
+        (snap) =>
+          setCount(
+            snap.docs.filter((d) => {
+              const data = d.data();
+              return data.deleted !== true && data.isDeleted !== true;
+            }).length
+          ),
         () => {},
       );
   }, [eventId, collectionName, limit]);

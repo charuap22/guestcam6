@@ -25,6 +25,9 @@ export default function UniversalUploadModal({
   eventId,
   user,
   accept = "image/*,video/*",
+  // Free Demo events: how many more files may be added (null = no limit).
+  maxFiles = null,
+  limitLabel = "files",
 }) {
   const inputRef = useRef();
   const uploadTasks = useRef({});
@@ -32,6 +35,7 @@ export default function UniversalUploadModal({
   const [files, setFiles] = useState([]);
   const [progressMap, setProgressMap] = useState({});
   const [uploading, setUploading] = useState(false); // ✅ ADDED
+  const [limitNote, setLimitNote] = useState("");
 
   /* ---------- FILE SELECT ---------- */
   const handleSelect = (e) => {
@@ -41,7 +45,20 @@ export default function UniversalUploadModal({
       id: `${file.name}-${Date.now()}`,
     }));
 
-    setFiles((prev) => [...prev, ...selected]);
+    setFiles((prev) => {
+      const all = [...prev, ...selected];
+      if (maxFiles === null || all.length <= maxFiles) {
+        setLimitNote("");
+        return all;
+      }
+      setLimitNote(
+        maxFiles > 0
+          ? `The free demo allows ${maxFiles} more ${limitLabel} here, so only the first ${maxFiles} will be uploaded.`
+          : `The free demo limit for ${limitLabel} has been reached.`
+      );
+      return all.slice(0, Math.max(0, maxFiles));
+    });
+    e.target.value = "";
   };
 
   /* ---------- UPLOAD ---------- */
@@ -129,6 +146,12 @@ export default function UniversalUploadModal({
               onChange={handleSelect}
             />
           </Box>
+
+          {limitNote && (
+            <Text fontSize="sm" color="orange.600" mt={3}>
+              {limitNote}
+            </Text>
+          )}
 
           {/* PREVIEWS */}
           <SimpleGrid columns={3} spacing={3} mt={4}>
