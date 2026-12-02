@@ -1,4 +1,5 @@
 // src/pages/Event.js
+import CoverImage from "../components/CoverImage";
 import React, { useEffect, useRef, useState, useLayoutEffect } from "react";
 import { useParams, useHistory } from "react-router-dom";
 import { useDocument } from "../hooks/useDocument";
@@ -12,7 +13,6 @@ import QRCode from "qrcode.react";
 import {
   Box,
   Container,
-  Image,
   Heading,
   Text,
   VStack,
@@ -568,10 +568,9 @@ export default function EventPage() {
     <Box as="main" w="100%" bg={outerBg} mt="92px" minH="100vh">
       {/* HERO / FEATURE IMAGE */}
       <Box ref={heroRef} position="relative" w="100%" h={heroHeight}>
-        <Image
+        <CoverImage
           src={document.featureImage}
           alt={document.eventName}
-          objectFit="cover"
           w="100%"
           h="100%"
         />

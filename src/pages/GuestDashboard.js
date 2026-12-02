@@ -1,4 +1,5 @@
 import React from "react";
+import CoverImage from "../components/CoverImage";
 import { useParams, useHistory } from "react-router-dom";
 import { useDocument } from "../hooks/useDocument";
 import {
@@ -6,7 +7,6 @@ import {
   Container,
   Stack,
   Text,
-  Image,
   VStack,
   Button,
   Heading,
@@ -165,12 +165,11 @@ const Guest_Dashboard = () => {
             transition="all 0.3s"
             _hover={{ shadow: "xl", transform: "translateY(-4px)" }}
           >
-            <Image
+            <CoverImage
               src={document.featureImage}
               alt={document.eventName}
-              objectFit="cover"
               w="100%"
-              h={{ base: "300px", md: "500px" }}
+              h={{ base: "340px", md: "500px" }}
             />
           </Box>
 

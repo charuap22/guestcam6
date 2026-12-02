@@ -1,4 +1,5 @@
 import React from "react";
+import { coverImageProblem, coverUploadErrorMessage } from "../utils/coverImage";
 import { useState, useEffect, useRef } from "react";
 
 import { useHistory } from "react-router-dom";
@@ -232,7 +233,9 @@ const CreateEvent = () => {
       }
     } catch (err) {
       setIsPending(false);
-      setError(err.message);
+      setError(
+        err?.code?.startsWith("storage/") ? coverUploadErrorMessage(err) : err.message,
+      );
     }
   };
 
@@ -303,8 +306,10 @@ const CreateEvent = () => {
       setThumbnailError("Please select a file");
       return;
     }
-    if (!selected.type.includes("image")) {
-      setThumbnailError("Selected file must be an image");
+    const problem = coverImageProblem(selected);
+    if (problem) {
+      setThumbnailError(problem);
+      e.target.value = "";
       return;
     }
 
@@ -447,6 +452,7 @@ const CreateEvent = () => {
                       </Avatar>
                       <Input
                         type="file"
+                        accept="image/*"
                         ref={hiddenFileInput}
                         onChange={handleFileChange}
                         style={{ display: "none" }}

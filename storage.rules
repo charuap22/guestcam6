@@ -107,7 +107,8 @@ service firebase.storage {
     // 👤 Event cover images: featureImages/{uid}/{fileName} (CreateEvent, EditEvent)
     match /featureImages/{userId}/{fileName} {
       allow read: if isOwner(userId);
-      allow create, update: if isOwner(userId) && isImage() && maxMB(20);
+      // Same 50 MB limit as event photos (posters / phone photos can exceed 20 MB).
+      allow create, update: if isOwner(userId) && isImage() && maxMB(50);
       allow delete: if isOwner(userId);
     }
 

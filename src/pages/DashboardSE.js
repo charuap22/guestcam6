@@ -1,4 +1,5 @@
   // src/pages/DashboardSE.js
+import CoverImage from "../components/CoverImage";
   import React, { useEffect, useState, useRef } from "react";
   import { useHistory } from "react-router-dom";
   import QRCode from "qrcode.react";
@@ -337,12 +338,11 @@ return (
           bgPosition="center"
           minH={{ base: "200px", md: "420px" }}
         /> */}
-        <Box
-          backgroundImage={`url("${firstEvent.featureImage}")`}
-          backgroundSize="cover"
-          backgroundPosition="center"
-          backgroundRepeat="no-repeat"
-          minH={{ base: "200px", md: "420px" }}
+        <CoverImage
+          src={firstEvent.featureImage}
+          alt={firstEvent.eventName}
+          h={{ base: "320px", md: "100%" }}
+          minH={{ base: "320px", md: "420px" }}
         />
 
         {/* QR SECTION */}

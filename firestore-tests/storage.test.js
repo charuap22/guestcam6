@@ -177,6 +177,10 @@ describe(`storage rules (${process.env.STORAGE_RULES_FILE || 'storage.rules'})`,
     it('cover image must be an image', async () => {
       await assertFails(olivia.ref('featureImages/olivia/x.svg.html').put(bytes(), { contentType: 'text/html' }));
     });
+    it('cover image can be up to 50 MB (big posters / phone photos), not more', async () => {
+      await assertSucceeds(olivia.ref('featureImages/olivia/poster.png').put(bytes(25 * MB), { contentType: 'image/png' }));
+      await assertFails(olivia.ref('featureImages/olivia/huge.png').put(bytes(51 * MB), { contentType: 'image/png' }));
+    });
   });
 
   /* ---------------------------------------------------------------- */

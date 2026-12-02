@@ -1,4 +1,5 @@
 // src/pages/EditEvent.js
+import { coverImageProblem, coverUploadErrorMessage } from "../utils/coverImage";
 import React, { useEffect, useState, useRef } from "react";
 import { useParams, useHistory } from "react-router-dom";
 import {
@@ -133,9 +134,7 @@ const EditEvent = () => {
           imageURL = await snapshot.ref.getDownloadURL();
         } catch (uploadErr) {
           console.error("Image upload failed:", uploadErr);
-          throw new Error(
-            uploadErr?.message || "Image upload failed. Please try again."
-          );
+          throw new Error(coverUploadErrorMessage(uploadErr));
         }
       }
 
@@ -165,10 +164,16 @@ const EditEvent = () => {
   const hiddenFileInput = useRef(null);
   const handleFileChange = async (e) => {
     let selected = e.target.files[0];
-    if (selected) {
-      setThumbnail(selected);
-      setAvatarImg(URL.createObjectURL(selected));
+    if (!selected) return;
+    const problem = coverImageProblem(selected);
+    if (problem) {
+      setErrorMessage(problem);
+      e.target.value = "";
+      return;
     }
+    setErrorMessage(null);
+    setThumbnail(selected);
+    setAvatarImg(URL.createObjectURL(selected));
   };
 
   if (!event) {
@@ -256,6 +261,7 @@ const EditEvent = () => {
                     </Avatar>
                     <Input
                       type="file"
+                      accept="image/*"
                       ref={hiddenFileInput}
                       onChange={handleFileChange}
                       style={{ display: "none" }}
