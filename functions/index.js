@@ -45,7 +45,7 @@ function customerUid(context) {
   if (!auth || auth.token.firebase.sign_in_provider === "anonymous") {
     throw new functions.https.HttpsError(
       "unauthenticated",
-      "Sign in to manage events.",
+      "Create an account or sign in first.",
     );
   }
   return auth.uid;
@@ -227,10 +227,11 @@ exports.activatePlanOnPayment = functions
 exports.createCheckout = functions
   .runWith({secrets: [STRIPE_SECRET_KEY]})
   .https.onCall(async (data, context) => {
-  if (!context.auth) {
+  if (!context.auth ||
+      context.auth.token.firebase.sign_in_provider === "anonymous") {
     throw new functions.https.HttpsError(
       "unauthenticated",
-      "Sign in to purchase.",
+      "Create an account or sign in to purchase.",
     );
   }
   try {
@@ -439,10 +440,11 @@ exports.adminSyncStripeCatalog = functions
  * Replaces activateGiftPlan's client writes in Pricing.js.
  */
 exports.redeemGiftCoupon = functions.https.onCall(async (data, context) => {
-  if (!context.auth) {
+  if (!context.auth ||
+      context.auth.token.firebase.sign_in_provider === "anonymous") {
     throw new functions.https.HttpsError(
       "unauthenticated",
-      "Sign in to redeem a coupon.",
+      "Create an account or sign in to redeem a coupon.",
     );
   }
   try {

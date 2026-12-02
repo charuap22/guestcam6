@@ -679,7 +679,10 @@ export default function GuestPovPricing() {
             );
             const demoPlan = visible.find((plan) => plan.isDemo);
             const paidPlans = visible.filter((plan) => !plan.isDemo);
-            const signedIn = !!projectAuth.currentUser;
+            // Guests who joined an event through its link are signed in
+            // anonymously; for buying they count as signed out.
+            const signedIn =
+              !!projectAuth.currentUser && !projectAuth.currentUser.isAnonymous;
             const currentPlanDoc = plans.find(
               (p) => p.id === currentSubscription?.planId,
             );
