@@ -655,12 +655,62 @@ return (
 
           {/* Plan Name */}
           <Heading size="sm" lineHeight="1.3">
-            {UserInfo?.planName || "Free"} Plan
+            {allowance?.planName || UserInfo?.planName || "Free"}
+            {allowance?.isDemo ? "" : " Plan"}
           </Heading>
+
+          {/* What the plan includes (Stripe metadata feature_1, feature_2, …) */}
+          {allowance?.features?.length > 0 && (
+            <Stack spacing={2}>
+              {allowance.features.map((feature) => (
+                <HStack key={feature} spacing={2} align="flex-start">
+                  <Text as="span" m={0} color="#C5A572" fontWeight="700" lineHeight="1.4">
+                    ✓
+                  </Text>
+                  <Text as="span" m={0} fontSize="sm" color="gray.700" lineHeight="1.4">
+                    {feature}
+                  </Text>
+                </HStack>
+              ))}
+            </Stack>
+          )}
+
+          {/* Usage */}
+          {allowance && allowance.allowed > 0 && (
+            <Box bg="#FBF6EC" borderRadius="md" px={3} py={2}>
+              <Text m={0} fontSize="sm" color="gray.700">
+                <b>Events:</b> {allowance.used} of {allowance.allowed} used
+                {allowance.allowed > 1
+                  ? ` (Main Gallery + ${allowance.allowed - 1} album${allowance.allowed - 1 === 1 ? "" : "s"})`
+                  : " (Main Gallery)"}
+              </Text>
+              {allowance.isDemo && allowance.demoLimits && (
+                <Text m={0} mt={1} fontSize="sm" color="gray.700">
+                  <b>Free demo limits:</b> {allowance.demoLimits.photos} photos,{" "}
+                  {allowance.demoLimits.videos} video
+                  {allowance.demoLimits.videos === 1 ? "" : "s"},{" "}
+                  {allowance.demoLimits.messages} guestbook message
+                  {allowance.demoLimits.messages === 1 ? "" : "s"}
+                </Text>
+              )}
+              {allowance.subscribedOn?.toDate && (
+                <Text m={0} mt={1} fontSize="xs" color="gray.500">
+                  {allowance.isDemo ? "Started" : "Purchased"}{" "}
+                  {allowance.subscribedOn.toDate().toLocaleDateString(undefined, {
+                    year: "numeric",
+                    month: "short",
+                    day: "numeric",
+                  })}
+                </Text>
+              )}
+            </Box>
+          )}
 
           {/* Sub text */}
           <Text fontSize="sm" color="gray.600">
-            Unlock more features and storage for your events.
+            {allowance?.isDemo
+              ? "Upgrade to a package for more albums, photos and videos."
+              : "Need more albums? Upgrade any time."}
           </Text>
 
           {/* CTA */}
@@ -671,7 +721,7 @@ return (
             fontWeight="600"
             onClick={() => history.push("/pricing", { allowUpgrade: true })}
           >
-            Change Plan
+            {allowance?.isDemo ? "Upgrade" : "Change Plan"}
           </Button>
         </Stack>
       </Box>

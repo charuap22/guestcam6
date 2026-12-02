@@ -62,7 +62,17 @@ export function useEventAllowance(uid) {
     return null;
   }
 
-  const albums = Number(((product || {}).metadata || {}).albums);
+  const metadata = (product || {}).metadata || {};
+  const albums = Number(metadata.albums);
+  // Plan feature lines: Stripe metadata feature_1, feature_2, … in number
+  // order (leftover flag values like "1" skipped), as on the pricing page.
+  const features = Object.keys(metadata)
+    .filter((k) => k.startsWith("feature_"))
+    .filter((k) => !["1", "true", "yes", ""].includes(String(metadata[k]).trim().toLowerCase()))
+    .sort((x, y) => x.localeCompare(y, undefined, { numeric: true }))
+    .map((k) => String(metadata[k]).trim());
+  const isDemo = planId === "demo";
+  const num = (v, d) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : d);
   const allowed = product
     ? 1 + (Number.isFinite(albums) && albums >= 0 ? Math.floor(albums) : 0)
     : 0;
@@ -74,6 +84,16 @@ export function useEventAllowance(uid) {
     allowed,
     used: live.length,
     canCreate: allowed > live.length,
+    features,
+    isDemo,
+    demoLimits: isDemo
+      ? {
+          photos: num(metadata.limit_photos, 3),
+          videos: num(metadata.limit_videos, 1),
+          messages: num(metadata.limit_messages, 1),
+        }
+      : null,
+    subscribedOn: (userDoc && userDoc.subscribedOn) || null,
     events: live.map((e) => ({
       id: e.id,
       eventName: e.eventName || "",
