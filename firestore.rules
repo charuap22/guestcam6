@@ -134,6 +134,11 @@ service cloud.firestore {
       allow read: if true;
       allow create: if isRealAccount() && hasPlan() && validNewEvent(request.resource.data);
       allow update: if isEventOwner(eventId) && !changedKeys().hasAny(eventLockedFields());
+      // Admin panel: the site admin can edit details, status, the close date
+      // (e.g. extend an expiring site) and restore an archived event, but
+      // not ownership, plan/amount or creation time.
+      allow update: if isSiteAdmin()
+        && !changedKeys().hasAny(['adminId', 'createdBy', 'ownerId', 'plan', 'amount', 'createdAt']);
       allow delete: if isEventOwner(eventId);
     }
 

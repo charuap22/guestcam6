@@ -461,6 +461,34 @@ for (const mode of loadModes()) {
         await assertFails(updateDoc(e1, { siteCloses: Timestamp.fromMillis(Date.now() + 10 * 365 * 86400000) }));
         await assertFails(updateDoc(e1, { createdAt: now() }));
       });
+      it('site admin CAN edit details, status, close date and restore an archived event', async () => {
+        const e1 = doc(admin, 'events/e1');
+        await assertSucceeds(updateDoc(e1, {
+          eventName: 'Fixed Name', eventPageHeader: 'Hello', welcomeMessage: 'Hi all',
+          category: 'Birthday', location: 'Montreal',
+          dateOfEvent: Timestamp.fromDate(new Date('2027-08-01')),
+          siteStatus: 'Closed', isPublic: false, sharePictures: false, shareGuestbook: false,
+        }));
+        await assertSucceeds(updateDoc(e1, {
+          siteCloses: Timestamp.fromMillis(Date.now() + 2 * 365 * 86400000),
+        }));
+        await assertSucceeds(updateDoc(e1, { deleted: false, deletedAt: null, deletedBy: null }));
+      });
+      it('site admin cannot change ownership, plan/amount or creation time', async () => {
+        const e1 = doc(admin, 'events/e1');
+        await assertFails(updateDoc(e1, { adminId: 'alice' }));
+        await assertFails(updateDoc(e1, { ownerId: 'alice' }));
+        await assertFails(updateDoc(e1, { createdBy: { id: 'alice' } }));
+        await assertFails(updateDoc(e1, { plan: 'Max' }));
+        await assertFails(updateDoc(e1, { amount: 165 }));
+        await assertFails(updateDoc(e1, { createdAt: now() }));
+      });
+      it('other customers still cannot edit someone else\'s event', async () => {
+        await assertFails(updateDoc(doc(alice, 'events/e1'), { eventName: 'Hacked' }));
+        await assertFails(updateDoc(doc(alice, 'events/e1'), {
+          siteCloses: Timestamp.fromMillis(Date.now() + 2 * 365 * 86400000),
+        }));
+      });
       it('only the owner can delete the event', async () => {
         await assertFails(deleteDoc(doc(alice, 'events/e1')));
         await assertFails(deleteDoc(doc(guest, 'events/e1')));
