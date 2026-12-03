@@ -1,6 +1,7 @@
 // src/pages/Event.js
 import { pickOwnerEvent } from "../context/EventContext";
 import CoverImage from "../components/CoverImage";
+import { eventWindow, formatWindowDate } from "../utils/eventWindow";
 import React, { useEffect, useRef, useState, useLayoutEffect } from "react";
 import { useParams, useHistory } from "react-router-dom";
 import { useDocument } from "../hooks/useDocument";
@@ -650,9 +651,16 @@ export default function EventPage() {
                   </Text>
 
                   <Text color={muted}>
-                    Site Closes:{" "}
+                    Uploads open until:{" "}
                     <Text as="span" fontWeight="600" color={COLORS.softPurple}>
-                      {document.siteCloses.toDate().toDateString()}
+                      {formatWindowDate(eventWindow(document).uploadsCloseAt)}
+                    </Text>
+                  </Text>
+
+                  <Text color={muted}>
+                    Downloads until:{" "}
+                    <Text as="span" fontWeight="600" color={COLORS.softPurple}>
+                      {formatWindowDate(eventWindow(document).downloadsCloseAt)}
                     </Text>
                   </Text>
 

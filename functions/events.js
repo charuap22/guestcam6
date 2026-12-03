@@ -16,8 +16,8 @@
  */
 
 const {DEMO_PLAN_ID, demoLimitsFrom} = require("./demo");
+const {eventWindows} = require("./windows");
 
-const SITE_DAYS = 365;
 const LIMITS = {
   eventName: 120,
   eventPageHeader: 200,
@@ -198,13 +198,19 @@ async function createEvent(db, uid, data, now) {
     }
 
     const isMainGallery = a.events.length === 0;
-    const siteCloses = new Date(now.getTime() + SITE_DAYS * 86400000);
+    const isDemo = a.planId === DEMO_PLAN_ID;
+    // Upload / download windows from the plan's Stripe metadata (see
+    // windows.js). The Free Demo never closes: null dates.
+    const {uploadsCloseAt, siteCloses} = isDemo ?
+      {uploadsCloseAt: null, siteCloses: null} :
+      eventWindows(a.product, now);
     tx.set(eventRef, {
       ...fields,
       dateOfEvent,
       featureImage,
       shareGuestbook: data.shareGuestbook !== false,
       sharePictures: data.sharePictures !== false,
+      uploadsCloseAt,
       siteCloses,
       siteStatus: "Live",
       guestList: [],
@@ -221,7 +227,7 @@ async function createEvent(db, uid, data, now) {
       amount: Number(a.user.price) || 0,
       createdAt: now,
       // Free Demo: upload limits travel with the event (see demo.js).
-      ...(a.planId === DEMO_PLAN_ID ?
+      ...(isDemo ?
         {demoLimits: demoLimitsFrom(a.product)} :
         {}),
     });

@@ -87,9 +87,29 @@ describe("createEvent", () => {
     assert.equal(event.isMainGallery, true);
     assert.equal(event.siteStatus, "Live");
     assert.equal(event.isPublic, true);
-    assert.equal(event.siteCloses.toDate().getTime(), NOW.getTime() + 365 * 86400000);
+    // Lite has no months in its metadata here: 12 months each.
+    assert.equal(event.uploadsCloseAt.toDate().toISOString(), "2027-12-02T12:00:00.000Z");
+    assert.equal(event.siteCloses.toDate().toISOString(), "2027-12-02T12:00:00.000Z");
     assert.equal(event.dateOfEvent.toDate().toISOString().slice(0, 10), "2027-06-01");
     assert.equal((await get("users/lena")).eventId, res.eventId);
+  });
+
+  it("upload and download windows follow the plan's Stripe months", async () => {
+    await db.doc("products/flex").update({
+      "metadata.upload_months": "6",
+      "metadata.download_months": "18",
+    });
+    const res = await createEvent(db, "finn", form("finn"), NOW);
+    const event = await get(`events/${res.eventId}`);
+    assert.equal(event.uploadsCloseAt.toDate().toISOString(), "2027-06-02T12:00:00.000Z");
+    assert.equal(event.siteCloses.toDate().toISOString(), "2028-06-02T12:00:00.000Z");
+    // Changing the months in Stripe changes the next event.
+    await db.doc("products/flex").update({"metadata.upload_months": "3"});
+    const next = await createEvent(db, "finn", form("finn"), NOW);
+    assert.equal(
+      (await get(`events/${next.eventId}`)).uploadsCloseAt.toDate().toISOString(),
+      "2027-03-02T12:00:00.000Z",
+    );
   });
 
   it("Lite allows 1 event; a second is refused with an upgrade message", async () => {

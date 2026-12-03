@@ -2,7 +2,10 @@
 import { HostAlbumBar } from "../components/EventSwitcher";
 import { useDemoLimit } from "../hooks/useDemoLimit";
 import { useToast } from "@chakra-ui/react";
-import DemoLimitNotice, { demoLimitToast } from "../components/DemoLimitNotice";
+import DemoLimitNotice, {
+  demoLimitToast,
+  EventClosedScreen,
+} from "../components/DemoLimitNotice";
 import React, { useState, useEffect, useRef } from "react";
 import { useParams } from "react-router-dom";
 import { useAuthContext } from "../hooks/useAuthContext";
@@ -707,6 +710,11 @@ const tileShadow = "sm";
     });
   }, [id, eventDoc, eventError, eventLoading, isPending]);
 
+  // Download window over: the rules no longer serve this event's photos.
+  if (demo.downloadsClosed) {
+    return <EventClosedScreen demo={demo} />;
+  }
+
   if (error || eventError) {
     console.error(
       "Gallery collection error:",
@@ -1071,7 +1079,7 @@ if (!eventLoading && !eventDoc) {
         >
           <Button
             onClick={() =>
-              demo.reached
+              demo.blocked
                 ? demoLimitToast(demoToast, demo, "photos", isDemoHost)
                 : openUpload()
             }

@@ -2,6 +2,7 @@
 import { useEventAllowance } from "../hooks/useEventAllowance";
 import EventSwitcher from "../components/EventSwitcher";
 import CoverImage from "../components/CoverImage";
+import { eventWindow, formatWindowDate } from "../utils/eventWindow";
   import React, { useEffect, useState, useRef } from "react";
   import { useHistory } from "react-router-dom";
   import QRCode from "qrcode.react";
@@ -308,6 +309,14 @@ if (!firstEvent) {
     };
  
     const featureImage = firstEvent?.featureImage;
+    // Upload / download windows (plain values, not hooks: computed after the
+    // early returns above).
+    const eventWin = eventWindow(firstEvent);
+    const eventStatus = !eventWin.downloadsOpen
+      ? { label: "Closed", color: "gray.600", dot: "gray.400" }
+      : !eventWin.uploadsOpen
+      ? { label: "Uploads closed", color: "orange.600", dot: "orange.400" }
+      : { label: "Live", color: "green.600", dot: "green.400" };
 
     console.log("featureImage =", featureImage);
     console.log("event =", firstEvent);
@@ -395,8 +404,9 @@ return (
         <CoverImage
           src={firstEvent.featureImage}
           alt={firstEvent.eventName}
-          h={{ base: "320px", md: "100%" }}
-          minH={{ base: "320px", md: "420px" }}
+          naturalOnMobile
+          h={{ base: "auto", md: "100%" }}
+          minH={{ base: 0, md: "420px" }}
         />
 
         {/* QR SECTION */}
@@ -555,21 +565,27 @@ return (
               </Text>
             </Flex>
 
+            {/* Upload / download windows from the plan (utils/eventWindow) */}
             <Flex justify="space-between">
-              <Text color="gray.500">Site closes</Text>
+              <Text color="gray.500">Uploads open until</Text>
               <Text fontWeight="500">
-                {firstEvent.siteCloses?.toDate
-                  ? firstEvent.siteCloses.toDate().toDateString()
-                  : firstEvent.siteCloses}
+                {formatWindowDate(eventWin.uploadsCloseAt)}
+              </Text>
+            </Flex>
+
+            <Flex justify="space-between">
+              <Text color="gray.500">Downloads until</Text>
+              <Text fontWeight="500">
+                {formatWindowDate(eventWin.downloadsCloseAt)}
               </Text>
             </Flex>
 
             <Flex justify="space-between">
               <Text color="gray.500">Status</Text>
               <HStack>
-                <Box w="8px" h="8px" bg="green.400" rounded="full" />
-                <Text fontWeight="500" color="green.600">
-                  Live
+                <Box w="8px" h="8px" bg={eventStatus.dot} rounded="full" />
+                <Text fontWeight="500" color={eventStatus.color}>
+                  {eventStatus.label}
                 </Text>
               </HStack>
             </Flex>

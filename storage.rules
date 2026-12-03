@@ -9,6 +9,10 @@ rules_version = '2';
 //   - a size cap well above the largest real file in the bucket (2026-11).
 // Displayed media is fetched through tokenised download URLs, which bypass
 // these read rules; read rules only govern SDK reads and folder listing.
+// Event folders also check the event's upload / download windows in
+// Firestore (cross-service rules: the Storage service account needs the
+// Firebase Rules Firestore Service Agent role, which the CLI offers to
+// grant on the first deploy).
 // Files written by Cloud Functions (previews/, video thumbnails) use the
 // Admin SDK and are not affected.
 service firebase.storage {
@@ -49,6 +53,48 @@ service firebase.storage {
       return resource == null;
     }
 
+    // Upload / download windows, read from the event in Firestore
+    // (cross-service rules; same logic as firestore.rules, see
+    // functions/windows.js). uploadsCloseAt: new files allowed until then.
+    // siteCloses: files readable / listable until then. null = never; the
+    // Free Demo (demoLimits) never closes; older events fall back to
+    // siteCloses, then createdAt + 365 days.
+    function eventPath(eventId) {
+      return /databases/(default)/documents/events/$(eventId);
+    }
+
+    function closeTime(e, field) {
+      return (field in e && (e[field] == null || e[field] is timestamp))
+        ? e[field]
+        : (e.get('siteCloses', null) is timestamp
+          ? e.siteCloses
+          : (e.get('createdAt', null) is timestamp
+            ? e.createdAt + duration.value(365, 'd')
+            : null));
+    }
+
+    function windowOpen(e, field) {
+      return 'demoLimits' in e
+        || closeTime(e, field) == null
+        || request.time < closeTime(e, field);
+    }
+
+    function uploadsOpen(eventId) {
+      return firestore.exists(eventPath(eventId))
+        && windowOpen(firestore.get(eventPath(eventId)).data, 'uploadsCloseAt')
+        && windowOpen(firestore.get(eventPath(eventId)).data, 'siteCloses');
+    }
+
+    function downloadsOpen(eventId) {
+      return firestore.exists(eventPath(eventId))
+        && windowOpen(firestore.get(eventPath(eventId)).data, 'siteCloses');
+    }
+
+    function isSiteAdmin() {
+      return isSignedIn()
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.get('role', '') == 'siteAdmin';
+    }
+
     // useGalleryUpload.js tags uploads with customMetadata.userId = uploader.
     function taggedWithUploader() {
       return request.resource.metadata != null
@@ -62,17 +108,20 @@ service firebase.storage {
     }
 
     // 📸 Event gallery: gallery/{eventId}/{uuid}
-    // Public read + list (album ZIP download lists this folder).
+    // Read + list (album ZIP download lists this folder) until the event's
+    // download window closes; uploads while its upload window is open.
     match /gallery/{eventId}/{fileId} {
-      allow read: if true;
-      allow create: if isSignedIn() && isNewFile() && taggedWithUploader() && isEventPhoto();
+      allow read: if downloadsOpen(eventId) || isSiteAdmin();
+      allow create: if isSignedIn() && isNewFile() && taggedWithUploader() && isEventPhoto()
+        && uploadsOpen(eventId);
       allow delete: if uploadedByMe();
     }
 
     // 🎥 Event videos: videos/{eventId}/{uuid}
     match /videos/{eventId}/{fileId} {
-      allow read: if true;
-      allow create: if isSignedIn() && isNewFile() && taggedWithUploader() && isEventVideo();
+      allow read: if downloadsOpen(eventId) || isSiteAdmin();
+      allow create: if isSignedIn() && isNewFile() && taggedWithUploader() && isEventVideo()
+        && uploadsOpen(eventId);
       allow delete: if uploadedByMe();
     }
 
@@ -80,13 +129,14 @@ service firebase.storage {
     // Uploads carry no uploader metadata, so clients may only add files;
     // nobody can overwrite or delete them from a browser.
     match /guestbook/{eventId}/{folder}/{fileName} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn() && isNewFile() && (isEventPhoto() || isEventVideo());
+      allow read: if isSignedIn() && (downloadsOpen(eventId) || isSiteAdmin());
+      allow create: if isSignedIn() && isNewFile() && (isEventPhoto() || isEventVideo())
+        && uploadsOpen(eventId);
     }
 
     // Older guestbook files stored one level up (read-only).
     match /guestbook/{eventId}/{fileName} {
-      allow read: if isSignedIn();
+      allow read: if isSignedIn() && (downloadsOpen(eventId) || isSiteAdmin());
     }
 
     // 🖼 Profile photos: thumbnails/{uid}/{fileName} (signup, guest signup).

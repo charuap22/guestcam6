@@ -31,20 +31,41 @@ const mp4 = (uid) => ({
 
 describe(`storage rules (${process.env.STORAGE_RULES_FILE || 'storage.rules'})`, () => {
   let env;
-  let anon, guest, guest2, alice, olivia;
+  let anon, guest, guest2, alice, olivia, admin;
 
   before(async () => {
     env = await initializeTestEnvironment({
       projectId: 'demo-guestcam-storage',
       storage: { rules: RULES, host: '127.0.0.1', port: 9199 },
+      // The rules read events/{id} and users/{uid} from Firestore.
+      firestore: { host: '127.0.0.1', port: 8085 },
     });
   });
   after(async () => env && env.cleanup());
 
   beforeEach(async () => {
     await env.clearStorage();
+    await env.clearFirestore();
     await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      const DAY = 86400000;
+      const at = (days) => new Date(Date.now() + days * DAY);
+      await Promise.all([
+        db.doc('users/admin').set({ role: 'siteAdmin' }),
+        db.doc('users/olivia').set({ role: 'owner' }),
+        // e1: open. upShut: uploads closed, downloads open. dnShut: both closed.
+        db.doc('events/e1').set({ adminId: 'olivia', uploadsCloseAt: at(300), siteCloses: at(300), createdAt: at(-1) }),
+        db.doc('events/upShut').set({ adminId: 'olivia', uploadsCloseAt: at(-1), siteCloses: at(30), createdAt: at(-400) }),
+        db.doc('events/dnShut').set({ adminId: 'olivia', uploadsCloseAt: at(-30), siteCloses: at(-1), createdAt: at(-400) }),
+        db.doc('events/demo').set({ adminId: 'olivia', uploadsCloseAt: null, siteCloses: null, demoLimits: { photos: 3 } }),
+        db.doc('events/legacy').set({ adminId: 'olivia', siteCloses: at(-5), createdAt: at(-370) }),
+      ]);
       const s = ctx.storage();
+      for (const id of ['upShut', 'dnShut', 'legacy']) {
+        await s.ref(`gallery/${id}/g1`).put(bytes(), jpeg('guest2'));
+        await s.ref(`videos/${id}/v1`).put(bytes(), mp4('guest2'));
+        await s.ref(`guestbook/${id}/images/1_gb.jpg`).put(bytes(), { contentType: 'image/jpeg' });
+      }
       await s.ref('gallery/e1/g1').put(bytes(), jpeg('guest2'));
       await s.ref('gallery/e1/mine').put(bytes(), jpeg('guest1'));
       await s.ref('videos/e1/v1').put(bytes(), mp4('guest2'));
@@ -62,6 +83,43 @@ describe(`storage rules (${process.env.STORAGE_RULES_FILE || 'storage.rules'})`,
     guest2 = env.authenticatedContext('guest2', anonToken).storage();
     alice = env.authenticatedContext('alice').storage();
     olivia = env.authenticatedContext('olivia').storage(); // owns event e1
+    admin = env.authenticatedContext('admin').storage(); // role: siteAdmin
+  });
+
+  /* ---------------------------------------------------------------- */
+  describe('upload / download windows (events.uploadsCloseAt, siteCloses in Firestore)', () => {
+    it('uploads closed: no new photos, videos or guestbook media; existing files still readable', async () => {
+      await assertFails(guest.ref('gallery/upShut/new').put(bytes(), jpeg('guest1')));
+      await assertFails(guest.ref('videos/upShut/new').put(bytes(), mp4('guest1')));
+      await assertFails(guest.ref('guestbook/upShut/images/2.jpg').put(bytes(), { contentType: 'image/jpeg' }));
+      await assertSucceeds(anon.ref('gallery/upShut').listAll());
+      await assertSucceeds(anon.ref('videos/upShut/v1').getMetadata());
+      await assertSucceeds(guest.ref('guestbook/upShut/images/1_gb.jpg').getMetadata());
+    });
+    it('downloads closed: nobody but the site admin can list or read the files', async () => {
+      for (const who of [anon, guest, olivia]) {
+        await assertFails(who.ref('gallery/dnShut').listAll());
+        await assertFails(who.ref('gallery/dnShut/g1').getDownloadURL());
+        await assertFails(who.ref('videos/dnShut/v1').getMetadata());
+      }
+      await assertFails(guest.ref('guestbook/dnShut/images/1_gb.jpg').getMetadata());
+      await assertFails(guest.ref('gallery/dnShut/new').put(bytes(), jpeg('guest1')));
+      await assertSucceeds(admin.ref('gallery/dnShut').listAll());
+      await assertSucceeds(admin.ref('videos/dnShut/v1').getMetadata());
+      await assertSucceeds(admin.ref('guestbook/dnShut/images/1_gb.jpg').getMetadata());
+    });
+    it('the Free Demo never closes', async () => {
+      await assertSucceeds(guest.ref('gallery/demo/new').put(bytes(), jpeg('guest1')));
+      await assertSucceeds(anon.ref('gallery/demo').listAll());
+    });
+    it('older events without uploadsCloseAt close with siteCloses', async () => {
+      await assertFails(guest.ref('gallery/legacy/new').put(bytes(), jpeg('guest1')));
+      await assertFails(anon.ref('gallery/legacy').listAll());
+    });
+    it('no uploads or reads for an event that does not exist', async () => {
+      await assertFails(guest.ref('gallery/nope/new').put(bytes(), jpeg('guest1')));
+      await assertFails(anon.ref('gallery/nope').listAll());
+    });
   });
 
   /* ---------------------------------------------------------------- */

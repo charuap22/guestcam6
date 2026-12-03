@@ -164,10 +164,22 @@ describe("demo events and upload limits", () => {
     await activateDemoPlan(db, "dana", NOW);
     const {eventId} = await newEvent();
     const before = await get("users/dana");
+    // The demo event never closes...
+    const demoEvent = await get(`events/${eventId}`);
+    assert.equal(demoEvent.uploadsCloseAt, null);
+    assert.equal(demoEvent.siteCloses, null);
+    await db.doc("products/lite").set({
+      name: "Lite", metadata: {upload_months: "12", download_months: "24"},
+    }, {merge: true});
     await db.doc("users/dana").update({planId: "lite", planName: "Lite"});
     const after = await get("users/dana");
-    assert.equal(await clearDemoOnUpgrade(db, "dana", before, after), 1);
-    assert.equal((await get(`events/${eventId}`)).demoLimits, undefined);
+    const upgradedAt = new Date("2027-01-15T00:00:00Z");
+    assert.equal(await clearDemoOnUpgrade(db, "dana", before, after, upgradedAt), 1);
+    const upgraded = await get(`events/${eventId}`);
+    assert.equal(upgraded.demoLimits, undefined);
+    // ...until the upgrade: then the new plan's windows, from that day.
+    assert.equal(upgraded.uploadsCloseAt.toDate().toISOString(), "2028-01-15T00:00:00.000Z");
+    assert.equal(upgraded.siteCloses.toDate().toISOString(), "2029-01-15T00:00:00.000Z");
     assert.equal((await get("users/dana")).demo, false);
     // Other user-doc changes do nothing.
     assert.equal(await clearDemoOnUpgrade(db, "dana", after, {...after, displayName: "D"}), -1);

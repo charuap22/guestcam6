@@ -1,15 +1,20 @@
 import { useEffect, useState } from "react";
 import { projectFirestore } from "../firebase/config";
+import { eventWindow } from "../utils/eventWindow";
 
 // Free Demo events carry `demoLimits` ({photos, videos, messages}; set by the
 // createEvent Cloud Function). This watches the event and how many items of
 // one kind it has, so pages can show "2 of 3 photos used" and stop uploads at
 // the limit. The server removes anything past the limit anyway.
+//
+// It also reports the event's upload / download windows (utils/eventWindow):
+// `blocked` is true when an upload should be refused for either reason.
 const LIMIT_KEYS = { gallery: "photos", videos: "videos", guestbook: "messages" };
 
 export function useDemoLimit(eventId, collectionName) {
   const [limits, setLimits] = useState(null);
   const [adminId, setAdminId] = useState(null);
+  const [eventData, setEventData] = useState(null);
   const [count, setCount] = useState(0);
 
   useEffect(() => {
@@ -22,8 +27,12 @@ export function useDemoLimit(eventId, collectionName) {
           const data = snap.exists ? snap.data() : {};
           setLimits(data.demoLimits || null);
           setAdminId(data.adminId || null);
+          setEventData(snap.exists ? data : null);
         },
-        () => setLimits(null),
+        () => {
+          setLimits(null);
+          setEventData(null);
+        },
       );
   }, [eventId]);
 
@@ -49,11 +58,17 @@ export function useDemoLimit(eventId, collectionName) {
       );
   }, [eventId, collectionName, limit]);
 
+  const reached = limit !== null && count >= limit;
+  const win = eventWindow(eventData);
   return {
     isDemo: limit !== null,
     limit,
     count,
-    reached: limit !== null && count >= limit,
+    reached,
     adminId,
+    window: win,
+    uploadsClosed: !win.uploadsOpen,
+    downloadsClosed: !win.downloadsOpen,
+    blocked: reached || !win.uploadsOpen,
   };
 }

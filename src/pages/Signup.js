@@ -1,4 +1,5 @@
 // src/pages/Signup.jsx
+import { backTarget } from "../utils/backTarget";
 import React, { useState, useRef, useEffect } from "react";
 import {
   Box,
@@ -146,7 +147,7 @@ export default function Signup() {
         color="black"
         borderRadius="full"
         px={4}
-        onClick={() => history.push("/")}
+        onClick={() => history.push(backTarget(params.get("redirect")))}
         _hover={{ bg: "white" }}
       >
         ← Back

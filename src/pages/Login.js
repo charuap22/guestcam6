@@ -1,4 +1,5 @@
 // src/pages/Login.jsx
+import { backTarget } from "../utils/backTarget";
 import React, { useEffect, useState } from "react";
 import {
   Box,
@@ -204,13 +205,7 @@ const getAuthErrorMessage = (err) => {
         color="black"
         borderRadius="full"
         px={4}
-        onClick={() => {
-          if (history.length > 1) {
-            history.goBack();
-          } else {
-            history.replace("/pricing"); // safe page
-          }
-        }}
+        onClick={() => history.push(backTarget(rawRedirect))}
         _hover={{ bg: "white" }}
       >
         ← Back

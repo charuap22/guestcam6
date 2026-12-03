@@ -60,6 +60,53 @@ service cloud.firestore {
         );
     }
 
+    /* ------------------------------
+       Upload / download windows (functions/windows.js)
+       events.uploadsCloseAt: until then photos, videos and guestbook
+         messages can be added.
+       events.siteCloses: until then they can be seen and downloaded.
+       Both come from the plan's Stripe metadata (upload_months,
+       download_months) when the event is created. null = never closes;
+       the Free Demo (demoLimits) never closes. Events from before
+       uploadsCloseAt existed use siteCloses; events with no usable
+       siteCloses close 365 days after createdAt (the old fixed term).
+       The site admin always has access (match-all read below) and can
+       move either date in the admin panel.
+    ------------------------------ */
+
+    function eventPath(eventId) {
+      return /databases/$(database)/documents/events/$(eventId);
+    }
+
+    function closeTime(e, field) {
+      return (field in e && (e[field] == null || e[field] is timestamp))
+        ? e[field]
+        : (e.get('siteCloses', null) is timestamp
+          ? e.siteCloses
+          : (e.get('createdAt', null) is timestamp
+            ? e.createdAt + duration.value(365, 'd')
+            : null));
+    }
+
+    function windowOpen(e, field) {
+      return 'demoLimits' in e
+        || closeTime(e, field) == null
+        || request.time < closeTime(e, field);
+    }
+
+    function uploadsOpen(eventId) {
+      return eventId is string
+        && exists(eventPath(eventId))
+        && windowOpen(get(eventPath(eventId)).data, 'uploadsCloseAt')
+        && windowOpen(get(eventPath(eventId)).data, 'siteCloses');
+    }
+
+    function downloadsOpen(eventId) {
+      return eventId is string
+        && exists(eventPath(eventId))
+        && windowOpen(get(eventPath(eventId)).data, 'siteCloses');
+    }
+
     function validMediaDoc(data) {
       return data.keys().hasAll([
         'eventId',
@@ -105,7 +152,7 @@ service cloud.firestore {
     // guestBook, but never ownership, plan/amount or how long the site stays up.
     function eventLockedFields() {
       return ['adminId', 'createdBy', 'ownerId', 'plan', 'amount', 'siteCloses', 'createdAt',
-              'demoLimits', 'isMainGallery'];
+              'demoLimits', 'isMainGallery', 'uploadsCloseAt'];
     }
 
     match /events/{eventId} {
@@ -127,11 +174,14 @@ service cloud.firestore {
     ============================== */
 
     match /gallery/{docId} {
-      allow read: if true;
+      // Visible until the event's download window closes.
+      allow read: if downloadsOpen(resource.data.eventId);
 
+      // Added only while the event's upload window is open.
       allow create: if isAuthenticated()
         && isUploader(request.resource.data)
-        && validMediaDoc(request.resource.data);
+        && validMediaDoc(request.resource.data)
+        && uploadsOpen(request.resource.data.eventId);
 
       allow delete: if isAuthenticated() && (
         resource.data.userId == request.auth.uid ||
@@ -144,11 +194,14 @@ service cloud.firestore {
     ============================== */
 
     match /videos/{docId} {
-      allow read: if true;
+      // Visible until the event's download window closes.
+      allow read: if downloadsOpen(resource.data.eventId);
 
+      // Added only while the event's upload window is open.
       allow create: if isAuthenticated()
         && isUploader(request.resource.data)
-        && validMediaDoc(request.resource.data);
+        && validMediaDoc(request.resource.data)
+        && uploadsOpen(request.resource.data.eventId);
 
       allow delete: if isAuthenticated() && (
         resource.data.userId == request.auth.uid ||
@@ -161,9 +214,10 @@ service cloud.firestore {
     ============================== */
 
     match /guestbook/{docId} {
-      allow read: if true;
+      allow read: if downloadsOpen(resource.data.eventId);
 
       allow create: if isAuthenticated()
+        && uploadsOpen(request.resource.data.eventId)
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.eventId is string
         && request.resource.data.displayName is string

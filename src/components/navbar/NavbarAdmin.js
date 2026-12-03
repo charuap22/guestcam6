@@ -20,6 +20,16 @@ export default function AdminNavbar(props) {
 
   /* ---------------- Theme ---------------- */
   const mainText = useColorModeValue("navy.700", "white");
+  // Once the page scrolls under the floating header, make it frosted so
+  // the content behind doesn't show through the title and icons.
+  const restingBg = useColorModeValue(
+    "rgba(244,247,254,0.2)",
+    "rgba(11,20,55,0.5)"
+  );
+  const scrolledBg = useColorModeValue(
+    "rgba(244,247,254,0.88)",
+    "rgba(11,20,55,0.88)"
+  );
 
   /* ---------------- Brand text (route-based only) ---------------- */
   const brandText = useMemo(() => {
@@ -58,7 +68,10 @@ export default function AdminNavbar(props) {
       display="flex"
       alignItems="center"
       justifyContent="center"
-      bg={useColorModeValue("rgba(244,247,254,0.2)", "rgba(11,20,55,0.5)")}
+      bg={scrolled ? scrolledBg : restingBg}
+      backdropFilter={scrolled ? "blur(14px)" : "none"}
+      boxShadow={scrolled ? "0 6px 24px rgba(15,23,42,0.08)" : "none"}
+      transition="background-color 0.2s, box-shadow 0.2s"
       borderRadius="16px"
       borderWidth="1.5px"
       borderColor="transparent"

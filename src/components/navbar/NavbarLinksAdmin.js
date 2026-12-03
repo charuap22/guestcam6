@@ -475,8 +475,9 @@ const [loggingOut, setLoggingOut] = React.useState(false);
           >
             <Flex w="100%">
               <Text
+                m={0}
                 ps="20px"
-                pt="16px"
+                pt="14px"
                 pb="10px"
                 w="100%"
                 borderBottom="1px solid"
@@ -517,8 +518,8 @@ const [loggingOut, setLoggingOut] = React.useState(false);
                   }
                 }}
               >
-                <Icon as={FiLogOut} mr={2} />
-                <Text fontSize="sm">
+                <Icon as={FiLogOut} mr={2} flexShrink={0} />
+                <Text as="span" m={0} fontSize="sm" lineHeight="1">
                   {loggingOut ? "Signing out…" : "Log out"}
                 </Text>
               </MenuItem>

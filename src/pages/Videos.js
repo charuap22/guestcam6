@@ -2,7 +2,10 @@ import React, { useEffect, useState, useRef } from "react";
 import { HostAlbumBar } from "../components/EventSwitcher";
 import { useDemoLimit } from "../hooks/useDemoLimit";
 import { useToast } from "@chakra-ui/react";
-import DemoLimitNotice, { demoLimitToast } from "../components/DemoLimitNotice";
+import DemoLimitNotice, {
+  demoLimitToast,
+  EventClosedScreen,
+} from "../components/DemoLimitNotice";
 import { useParams } from "react-router-dom";
 import {
   Box,
@@ -435,6 +438,11 @@ const handleDelete = async (video) => {
   await deleteDocument(video.id);
 };
 
+  // Download window over: the rules no longer serve this event's videos.
+  if (demo.downloadsClosed) {
+    return <EventClosedScreen demo={demo} />;
+  }
+
   return (
     <Box
       minH="100vh"
@@ -703,7 +711,7 @@ const handleDelete = async (video) => {
       >
         <Button
           onClick={() =>
-            demo.reached
+            demo.blocked
               ? demoLimitToast(demoToast, demo, "videos", isDemoHost)
               : openUpload()
           }

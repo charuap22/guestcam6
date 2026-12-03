@@ -1,7 +1,10 @@
 import React, { useState, useEffect } from "react";
 import { HostAlbumBar } from "../components/EventSwitcher";
 import { useDemoLimit } from "../hooks/useDemoLimit";
-import DemoLimitNotice, { demoLimitToast } from "../components/DemoLimitNotice";
+import DemoLimitNotice, {
+  demoLimitToast,
+  EventClosedScreen,
+} from "../components/DemoLimitNotice";
 import {
   Box,
   Flex,
@@ -55,7 +58,7 @@ export default function Guestbook() {
   const demo = useDemoLimit(eventId, "guestbook");
   const isDemoHost = !!user && demo.adminId === user.uid;
   const openUploadChecked = () =>
-    demo.reached
+    demo.blocked
       ? demoLimitToast(toast, demo, "guestbook messages", isDemoHost)
       : openUpload();
 
@@ -109,10 +112,14 @@ useEffect(() => {
       .collection("guestbook")
       .where("eventId", "==", eventId)
       .orderBy("createdAt", "asc")
-      .onSnapshot((snap) => {
-        setMessages(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-        setLoading(false);
-      });
+      .onSnapshot(
+        (snap) => {
+          setMessages(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+          setLoading(false);
+        },
+        // e.g. the event's download window has closed
+        () => setLoading(false)
+      );
 
     return () => unsub();
   }, [eventId, db]);
@@ -123,7 +130,7 @@ useEffect(() => {
   const sendText = async () => {
     const message = text.trim();
     if (!message) return;
-    if (demo.reached) {
+    if (demo.blocked) {
       demoLimitToast(toast, demo, "guestbook messages", isDemoHost);
       return;
     }
@@ -192,6 +199,11 @@ useEffect(() => {
       deleted: true,
       deletedAt: firebase.firestore.FieldValue.serverTimestamp(),
     });
+
+  // Download window over: the rules no longer serve this guestbook.
+  if (demo.downloadsClosed) {
+    return <EventClosedScreen demo={demo} />;
+  }
 
   if (loading) {
     return (

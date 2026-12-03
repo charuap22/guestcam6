@@ -184,28 +184,35 @@ async function enforceDemoLimit(deps, name, snap) {
 
 /**
  * When a customer leaves the demo for a real plan (payment or gift coupon),
- * lift the demo limits from their events.
+ * lift the demo limits from their events. The demo event never closed; it
+ * now gets the new plan's upload / download windows, counted from today.
  *
  * @param {FirebaseFirestore.Firestore} db
  * @param {string} uid
  * @param {object|null} before users/{uid} before the change
  * @param {object|null} after users/{uid} after the change
+ * @param {Date=} now
  * @return {Promise<number>} events updated (-1 when nothing to do)
  */
-async function clearDemoOnUpgrade(db, uid, before, after) {
+async function clearDemoOnUpgrade(db, uid, before, after, now) {
   if (!before || !after) return -1;
   if (before.planId !== DEMO_PLAN_ID) return -1;
   if (!after.planId || after.planId === DEMO_PLAN_ID) return -1;
 
   const {FieldValue} = require("firebase-admin/firestore");
-  const events = await db
-    .collection("events")
-    .where("adminId", "==", uid)
-    .get();
+  const {eventWindows} = require("./windows");
+  const [events, productSnap] = await Promise.all([
+    db.collection("events").where("adminId", "==", uid).get(),
+    String(after.planId).includes("/") ?
+      Promise.resolve(null) :
+      db.collection("products").doc(String(after.planId)).get(),
+  ]);
+  const product = productSnap && productSnap.exists ? productSnap.data() : null;
+  const windows = eventWindows(product, now || new Date());
   const batch = db.batch();
   events.docs.forEach((d) => {
     if (d.get("demoLimits") !== undefined) {
-      batch.update(d.ref, {demoLimits: FieldValue.delete()});
+      batch.update(d.ref, {demoLimits: FieldValue.delete(), ...windows});
     }
   });
   batch.update(db.collection("users").doc(uid), {demo: false});

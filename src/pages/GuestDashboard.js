@@ -1,5 +1,6 @@
 import React from "react";
 import CoverImage from "../components/CoverImage";
+import { eventWindow, formatWindowDate } from "../utils/eventWindow";
 import { useParams, useHistory } from "react-router-dom";
 import { useDocument } from "../hooks/useDocument";
 import {
@@ -169,7 +170,8 @@ const Guest_Dashboard = () => {
               src={document.featureImage}
               alt={document.eventName}
               w="100%"
-              h={{ base: "340px", md: "500px" }}
+              naturalOnMobile
+              h={{ base: "auto", md: "500px" }}
             />
           </Box>
 
@@ -198,11 +200,17 @@ const Guest_Dashboard = () => {
 
             <HStack spacing={3} color={textColor}>
               <Icon as={MdAccessTime} />
-              <Text>
-                <b>Site Closes:</b>{" "}
-                {document.siteCloses?.toDate
-                  ? document.siteCloses.toDate().toDateString()
-                  : document.siteCloses}
+              <Text as="span" m={0}>
+                <b>Uploads open until:</b>{" "}
+                {formatWindowDate(eventWindow(document).uploadsCloseAt)}
+              </Text>
+            </HStack>
+
+            <HStack spacing={3} color={textColor}>
+              <Icon as={MdAccessTime} />
+              <Text as="span" m={0}>
+                <b>Available until:</b>{" "}
+                {formatWindowDate(eventWindow(document).downloadsCloseAt)}
               </Text>
             </HStack>
 

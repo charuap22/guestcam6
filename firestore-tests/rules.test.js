@@ -529,6 +529,100 @@ for (const mode of loadModes()) {
         await assertFails(updateDoc(doc(guest, 'events/e1'), { name: 'pwned' }));
         await assertSucceeds(deleteDoc(doc(olivia, 'gallery/g1')));
       });
+      describe('upload / download windows (events.uploadsCloseAt, siteCloses)', () => {
+        const DAY = 86400000;
+        const at = (days) => Timestamp.fromMillis(Date.now() + days * DAY);
+        const setEvent = (id, data) => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), `events/${id}`), {
+          adminId: 'olivia', createdBy: { id: 'olivia' }, eventName: id, ...data,
+        }));
+        const putMedia = (col, id, eventId) => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), `${col}/${id}`), {
+          eventId, userId: 'guest1', url: 'u', filename: 'f', displayName: 'Gus', type: 'text', createdAt: now(),
+        }));
+        const photo = (eventId) => addDoc(collection(guest, 'gallery'), {
+          eventId, userId: 'guest1', url: 'u', filename: 'a.jpg', createdAt: new Date(),
+        });
+        const video = (eventId) => addDoc(collection(guest, 'videos'), {
+          eventId, userId: 'guest1', url: 'u', filename: 'a.mp4', createdAt: new Date(),
+        });
+        const message = (eventId) => addDoc(collection(guest, 'guestbook'), {
+          eventId, userId: 'guest1', displayName: 'Gus', type: 'text', createdAt: new Date(),
+        });
+        const list = (db, col, eventId) => getDocs(query(collection(db, col), where('eventId', '==', eventId)));
+
+        it('uploads closed, downloads open: nothing new, everything still visible', async () => {
+          await setEvent('up', { uploadsCloseAt: at(-1), siteCloses: at(30), createdAt: at(-400) });
+          await putMedia('gallery', 'upg', 'up');
+          await assertFails(photo('up'));
+          await assertFails(video('up'));
+          await assertFails(message('up'));
+          await assertSucceeds(list(anon, 'gallery', 'up'));
+          await assertSucceeds(getDoc(doc(guest, 'gallery/upg')));
+          await assertSucceeds(list(olivia, 'guestbook', 'up'));
+        });
+        it('downloads closed: photos, videos and messages are hidden from host and guests, not the site admin', async () => {
+          await setEvent('dn', { uploadsCloseAt: at(-30), siteCloses: at(-1), createdAt: at(-400) });
+          await putMedia('gallery', 'dng', 'dn');
+          await putMedia('videos', 'dnv', 'dn');
+          await putMedia('guestbook', 'dnb', 'dn');
+          for (const db of [anon, guest, olivia]) {
+            await assertFails(list(db, 'gallery', 'dn'));
+            await assertFails(list(db, 'videos', 'dn'));
+            await assertFails(list(db, 'guestbook', 'dn'));
+            await assertFails(getDoc(doc(db, 'gallery/dng')));
+          }
+          await assertSucceeds(list(admin, 'gallery', 'dn'));
+          await assertSucceeds(getDoc(doc(admin, 'videos/dnv')));
+          // ...and the event itself stays readable (shows its closed state).
+          await assertSucceeds(getDoc(doc(anon, 'events/dn')));
+        });
+        it('a window that is still open allows uploads and reads', async () => {
+          await setEvent('open', { uploadsCloseAt: at(10), siteCloses: at(20), createdAt: now() });
+          await assertSucceeds(photo('open'));
+          await assertSucceeds(video('open'));
+          await assertSucceeds(message('open'));
+          await assertSucceeds(list(anon, 'gallery', 'open'));
+        });
+        it('uploads stop when downloads close, even if uploadsCloseAt is later', async () => {
+          await setEvent('odd', { uploadsCloseAt: at(30), siteCloses: at(-1), createdAt: at(-400) });
+          await assertFails(photo('odd'));
+        });
+        it('the Free Demo and null dates never close', async () => {
+          await setEvent('demo', {
+            uploadsCloseAt: null, siteCloses: null, createdAt: at(-900),
+            demoLimits: { photos: 3, videos: 1, messages: 1 },
+          });
+          await setEvent('never', { uploadsCloseAt: null, siteCloses: null, createdAt: at(-900) });
+          await setEvent('olddemo', { siteCloses: at(-1), createdAt: at(-900), demoLimits: { photos: 3 } });
+          for (const id of ['demo', 'never', 'olddemo']) {
+            await assertSucceeds(photo(id));
+            await assertSucceeds(list(anon, 'gallery', id));
+          }
+        });
+        it('older events: no uploadsCloseAt uses siteCloses; no usable siteCloses uses createdAt + 365 days', async () => {
+          await setEvent('legacyOpen', { siteCloses: at(5), createdAt: at(-360) });
+          await setEvent('legacyShut', { siteCloses: at(-5), createdAt: at(-370) });
+          await setEvent('strOpen', { siteCloses: '2026-01-01', createdAt: at(-100) });
+          await setEvent('strShut', { siteCloses: '', createdAt: at(-366) });
+          await setEvent('bare', {});
+          await assertSucceeds(photo('legacyOpen'));
+          await assertFails(photo('legacyShut'));
+          await assertFails(list(anon, 'gallery', 'legacyShut'));
+          await assertSucceeds(photo('strOpen'));
+          await assertFails(photo('strShut'));
+          await assertSucceeds(photo('bare'));
+        });
+        it('uploads to an event that does not exist are refused', async () => {
+          await assertFails(photo('nope'));
+          await assertFails(message('nope'));
+        });
+        it('owner cannot move the upload close date; the site admin can', async () => {
+          await setEvent('mine', { uploadsCloseAt: at(-1), siteCloses: at(30), createdAt: at(-400) });
+          await assertFails(updateDoc(doc(olivia, 'events/mine'), { uploadsCloseAt: at(300) }));
+          await assertFails(updateDoc(doc(olivia, 'events/mine'), { siteCloses: at(300) }));
+          await assertSucceeds(updateDoc(doc(admin, 'events/mine'), { uploadsCloseAt: at(300), siteCloses: at(400) }));
+          await assertSucceeds(photo('mine'));
+        });
+      });
       it('customer cannot create a checkout session, even their own (createCheckout does it)', async () => {
         await assertFails(setDoc(doc(alice, 'customers/alice/checkout_sessions/new1'), {
           sessionId: 'new1', mode: 'payment', automatic_tax: { enabled: true }, price: 'price_1',
