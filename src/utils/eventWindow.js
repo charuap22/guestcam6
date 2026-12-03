@@ -55,11 +55,16 @@ export function eventWindow(event, now = new Date()) {
   };
 }
 
+const DAY_FORMAT = { year: "numeric", month: "short", day: "numeric" };
+
 export function formatWindowDate(date) {
   if (!date) return "Never";
-  return date.toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
+  return date.toLocaleDateString(undefined, DAY_FORMAT);
+}
+
+// The event date (or any Firestore date) in the same style as the windows.
+export function formatDay(value) {
+  const date = toDate(value);
+  if (date) return date.toLocaleDateString(undefined, DAY_FORMAT);
+  return typeof value === "string" ? value : "";
 }

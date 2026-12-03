@@ -1,6 +1,6 @@
 import React from "react";
 import CoverImage from "../components/CoverImage";
-import { eventWindow, formatWindowDate } from "../utils/eventWindow";
+import { eventWindow, formatDay, formatWindowDate } from "../utils/eventWindow";
 import { useParams, useHistory } from "react-router-dom";
 import { useDocument } from "../hooks/useDocument";
 import {
@@ -190,11 +190,9 @@ const Guest_Dashboard = () => {
 
             <HStack spacing={3} color={textColor}>
               <Icon as={MdEvent} />
-              <Text>
+              <Text as="span" m={0}>
                 <b>Date:</b>{" "}
-                {document.dateOfEvent?.toDate
-                  ? document.dateOfEvent.toDate().toDateString()
-                  : document.dateOfEvent}
+                {formatDay(document.dateOfEvent)}
               </Text>
             </HStack>
 

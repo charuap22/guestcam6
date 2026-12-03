@@ -2,7 +2,7 @@
 import { useEventAllowance } from "../hooks/useEventAllowance";
 import EventSwitcher from "../components/EventSwitcher";
 import CoverImage from "../components/CoverImage";
-import { eventWindow, formatWindowDate } from "../utils/eventWindow";
+import { eventWindow, formatDay, formatWindowDate } from "../utils/eventWindow";
   import React, { useEffect, useState, useRef } from "react";
   import { useHistory } from "react-router-dom";
   import QRCode from "qrcode.react";
@@ -556,35 +556,35 @@ return (
 
           {/* META — CLEAN & PROFESSIONAL */}
           <Stack spacing={4} fontSize="sm">
-            <Flex justify="space-between">
-              <Text color="gray.500">Date</Text>
-              <Text fontWeight="500">
-                {firstEvent.dateOfEvent?.toDate
-                  ? firstEvent.dateOfEvent.toDate().toDateString()
-                  : firstEvent.dateOfEvent}
+            {/* Spans with m={0}: the old template CSS puts margins on <p>,
+                which pushed the values and the status dot out of line. */}
+            <Flex justify="space-between" align="center">
+              <Text as="span" m={0} color="gray.500">Date</Text>
+              <Text as="span" m={0} fontWeight="500">
+                {formatDay(firstEvent.dateOfEvent)}
               </Text>
             </Flex>
 
             {/* Upload / download windows from the plan (utils/eventWindow) */}
-            <Flex justify="space-between">
-              <Text color="gray.500">Uploads open until</Text>
-              <Text fontWeight="500">
+            <Flex justify="space-between" align="center">
+              <Text as="span" m={0} color="gray.500">Uploads open until</Text>
+              <Text as="span" m={0} fontWeight="500">
                 {formatWindowDate(eventWin.uploadsCloseAt)}
               </Text>
             </Flex>
 
-            <Flex justify="space-between">
-              <Text color="gray.500">Downloads until</Text>
-              <Text fontWeight="500">
+            <Flex justify="space-between" align="center">
+              <Text as="span" m={0} color="gray.500">Downloads until</Text>
+              <Text as="span" m={0} fontWeight="500">
                 {formatWindowDate(eventWin.downloadsCloseAt)}
               </Text>
             </Flex>
 
-            <Flex justify="space-between">
-              <Text color="gray.500">Status</Text>
-              <HStack>
-                <Box w="8px" h="8px" bg={eventStatus.dot} rounded="full" />
-                <Text fontWeight="500" color={eventStatus.color}>
+            <Flex justify="space-between" align="center">
+              <Text as="span" m={0} color="gray.500">Status</Text>
+              <HStack spacing={2} align="center">
+                <Box w="8px" h="8px" bg={eventStatus.dot} rounded="full" flexShrink={0} />
+                <Text as="span" m={0} lineHeight="1" fontWeight="500" color={eventStatus.color}>
                   {eventStatus.label}
                 </Text>
               </HStack>

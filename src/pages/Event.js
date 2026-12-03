@@ -1,7 +1,7 @@
 // src/pages/Event.js
 import { pickOwnerEvent } from "../context/EventContext";
 import CoverImage from "../components/CoverImage";
-import { eventWindow, formatWindowDate } from "../utils/eventWindow";
+import { eventWindow, formatDay, formatWindowDate } from "../utils/eventWindow";
 import React, { useEffect, useRef, useState, useLayoutEffect } from "react";
 import { useParams, useHistory } from "react-router-dom";
 import { useDocument } from "../hooks/useDocument";
@@ -646,7 +646,7 @@ export default function EventPage() {
                   <Text color={muted}>
                     Date of Event:{" "}
                     <Text as="span" fontWeight="600" color={COLORS.softPurple}>
-                      {document.dateOfEvent.toDate().toDateString()}
+                      {formatDay(document.dateOfEvent)}
                     </Text>
                   </Text>
 
