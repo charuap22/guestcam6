@@ -155,30 +155,33 @@ export default function Signup() {
       <Stack minH={"100vh"} direction={{ base: "column", md: "row" }}>
         <Flex
           p={8}
-          pt={{ base: "80px", md: 8 }} // 👈 push down on mobile only
+          pt={{ base: "80px", md: "88px" }} // clear the Back button
           flex={1}
           align="center"
           justify="center"
         >
           <Stack spacing={4} w={"full"} maxW={"md"}>
-            {/* Phones: the brand panel sits below the form, so show the logo here */}
+            {/* Logo: centred on phones, left above the heading on desktop */}
             <Box
               as="a"
               href="/"
-              display={{ base: "inline-flex", md: "none" }}
-              alignSelf="flex-start"
-              mb={1}
-              ml={-2}
+              display="block"
+              alignSelf={{ base: "center", md: "flex-start" }}
+              mt={{ base: -4, md: 0 }}
+              ml={{ base: 0, md: -3 }}
               aria-label="GuestPOV home"
+              sx={{ "& img": { height: { base: "96px", md: "84px" } } }}
             >
-              <img src="/images/GuestPOV.svg" alt="GuestPOV" style={{ height: 52, width: "auto", display: "block" }} />
+              <img src="/images/GuestPOV.svg" alt="GuestPOV" style={{ width: "auto", display: "block" }} />
             </Box>
-            <Heading fontSize={"2xl"}>Sign up</Heading>
-            <Text paddingBottom="20px">
+            <Heading fontSize={"2xl"} textAlign={{ base: "center", md: "left" }}>
+              Create your account
+            </Heading>
+            <Text paddingBottom="20px" color="gray.600" textAlign={{ base: "center", md: "left" }}>
               Already have an account?{" "}
-              <NavLink to={`/login?redirect=${encodeURIComponent(redirectTo)}`}>
-                Login
-              </NavLink>
+              <Box as={NavLink} to={`/login?redirect=${encodeURIComponent(redirectTo)}`} color="#b8962e" fontWeight="semibold" _hover={{ textDecoration: "underline" }}>
+                Sign in
+              </Box>
             </Text>
 
             <form onSubmit={handleSubmit}>
@@ -188,10 +191,14 @@ export default function Signup() {
                   <Input
                     required
                     type="email"
-                    bg={"gray.100"}
-                    border={0}
-                    color={"gray.500"}
-                    _placeholder={{ color: "gray.500" }}
+                    bg="gray.50"
+                    border="1px solid"
+                    borderColor="gray.200"
+                    sx={{ borderRadius: "10px !important" }}
+                    h="48px"
+                    _focus={{ borderColor: "#b8962e", boxShadow: "0 0 0 1px #b8962e", bg: "white" }}
+                    color="gray.800"
+                    _placeholder={{ color: "gray.400" }}
                     onChange={(e) => setEmail(e.target.value)}
                     value={email}
                   />
@@ -204,10 +211,14 @@ export default function Signup() {
                     type="password"
                     onChange={(e) => setPassword(e.target.value)}
                     value={password}
-                    bg={"gray.100"}
-                    border={0}
-                    color={"gray.500"}
-                    _placeholder={{ color: "gray.500" }}
+                    bg="gray.50"
+                    border="1px solid"
+                    borderColor="gray.200"
+                    sx={{ borderRadius: "10px !important" }}
+                    h="48px"
+                    _focus={{ borderColor: "#b8962e", boxShadow: "0 0 0 1px #b8962e", bg: "white" }}
+                    color="gray.800"
+                    _placeholder={{ color: "gray.400" }}
                   />
                 </FormControl>
 
@@ -218,30 +229,41 @@ export default function Signup() {
                     type="text"
                     onChange={(e) => setDisplayName(e.target.value)}
                     value={displayName}
-                    bg={"gray.100"}
-                    border={0}
-                    color={"gray.500"}
-                    _placeholder={{ color: "gray.500" }}
+                    bg="gray.50"
+                    border="1px solid"
+                    borderColor="gray.200"
+                    sx={{ borderRadius: "10px !important" }}
+                    h="48px"
+                    _focus={{ borderColor: "#b8962e", boxShadow: "0 0 0 1px #b8962e", bg: "white" }}
+                    color="gray.800"
+                    _placeholder={{ color: "gray.400" }}
                   />
                 </FormControl>
 
-                <Avatar
-                  width="100px"
-                  height="100px"
-                  size="xl"
-                  border="5px solid #EFEDFF"
-                  bg="gray.500"
-                  src={avatarImg}
-                >
-                  <AvatarBadge
+                <Flex direction="column" align={{ base: "center", md: "flex-start" }} pt={2}>
+                  <Avatar
+                    width="96px"
+                    height="96px"
+                    size="xl"
+                    border="4px solid #F3EBD3"
+                    bg="gray.400"
+                    src={avatarImg}
                     cursor="pointer"
-                    borderColor="yellow.200"
-                    bgColor="yellow.100"
                     onClick={handleClick}
                   >
-                    <IoAddCircleOutline w={8} h={8} color="yellow.500" />
-                  </AvatarBadge>
-                </Avatar>
+                    <AvatarBadge
+                      boxSize="32px"
+                      borderColor="white"
+                      bgColor="#b8962e"
+                      color="white"
+                    >
+                      <IoAddCircleOutline size={20} />
+                    </AvatarBadge>
+                  </Avatar>
+                  <Text as="span" m={0} mt={2} fontSize="sm" color="gray.500">
+                    Profile photo (optional)
+                  </Text>
+                </Flex>
 
                 <Input
                   type="file"
@@ -373,7 +395,7 @@ export default function Signup() {
             </VStack>
             <Spacer />
             <Box>
-              <Text color="white">© 2025 GuestPov. All rights reserved.</Text>
+              <Text color="white">© {new Date().getFullYear()} GuestPOV. All rights reserved.</Text>
             </Box>
           </Flex>
         </Flex>

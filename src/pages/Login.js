@@ -215,28 +215,33 @@ const getAuthErrorMessage = (err) => {
         {/* LEFT SIDE: FORM */}
         <Flex
           p={8}
-          pt={{ base: "80px", md: 8 }} // 👈 push down on mobile only
+          pt={{ base: "80px", md: "88px" }} // clear the Back button
           flex={1}
           align="center"
           justify="center"
         >
           <Stack spacing={4} w="full" maxW="md">
-            {/* Phones: the brand panel sits below the form, so show the logo here */}
+            {/* Logo: centred on phones, left above the heading on desktop */}
             <Box
               as="a"
               href="/"
-              display={{ base: "inline-flex", md: "none" }}
-              alignSelf="flex-start"
-              mb={1}
-              ml={-2}
+              display="block"
+              alignSelf={{ base: "center", md: "flex-start" }}
+              mt={{ base: -4, md: 0 }}
+              ml={{ base: 0, md: -3 }}
               aria-label="GuestPOV home"
+              sx={{ "& img": { height: { base: "96px", md: "84px" } } }}
             >
-              <img src="/images/GuestPOV.svg" alt="GuestPOV" style={{ height: 52, width: "auto", display: "block" }} />
+              <img src="/images/GuestPOV.svg" alt="GuestPOV" style={{ width: "auto", display: "block" }} />
             </Box>
-            <Heading fontSize="2xl">Sign in to your account</Heading>
-            <Text pb="20px">
+            <Heading fontSize="2xl" textAlign={{ base: "center", md: "left" }}>
+              Sign in to your account
+            </Heading>
+            <Text pb="20px" color="gray.600" textAlign={{ base: "center", md: "left" }}>
               Don't have an account?{" "}
-              <NavLink to={`/signup?redirect=${redirectTo}`}>Signup</NavLink>
+              <Box as={NavLink} to={`/signup?redirect=${redirectTo}`} color="#b8962e" fontWeight="semibold" _hover={{ textDecoration: "underline" }}>
+                Sign up
+              </Box>
             </Text>
 
             <form onSubmit={handleSubmit}>
@@ -249,8 +254,12 @@ const getAuthErrorMessage = (err) => {
                     placeholder="Email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    bg="gray.100"
-                    border={0}
+                    bg="gray.50"
+                    border="1px solid"
+                    borderColor="gray.200"
+                    sx={{ borderRadius: "10px !important" }}
+                    h="48px"
+                    _focus={{ borderColor: "#b8962e", boxShadow: "0 0 0 1px #b8962e", bg: "white" }}
                   />
                 </FormControl>
 
@@ -262,8 +271,12 @@ const getAuthErrorMessage = (err) => {
                     placeholder="Password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    bg="gray.100"
-                    border={0}
+                    bg="gray.50"
+                    border="1px solid"
+                    borderColor="gray.200"
+                    sx={{ borderRadius: "10px !important" }}
+                    h="48px"
+                    _focus={{ borderColor: "#b8962e", boxShadow: "0 0 0 1px #b8962e", bg: "white" }}
                   />
                 </FormControl>
 
@@ -391,7 +404,7 @@ const getAuthErrorMessage = (err) => {
             </VStack>
             <Spacer />
             <Box>
-              <Text color="white">© 2025 GuestPOV. All rights reserved.</Text>
+              <Text color="white">© {new Date().getFullYear()} GuestPOV. All rights reserved.</Text>
             </Box>
           </Flex>
         </Flex>
