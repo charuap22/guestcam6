@@ -107,16 +107,17 @@ const Footer = () => {
                 <div className="widget-area col-xs-12 col-sm-6 col-md-6 col-lg-3">
                   <div className="widget widget-out-link clearfix ">
                     <h4 className="widget-title">GuestPov</h4>
+                    {/* Privacy Policy / Terms of Use / Affiliates go back here
+                        once their pages exist (they were dead "#" links). */}
                     <ul className="widget-text">
                       <li>
-                        <a href="#">Privacy Policy </a>
-                      </li>
-                      {/* <!-- <li><a href="#">What do I need to make Kululu work on my wedding? </a></li> --> */}
-                      <li>
-                        <a href="#">Terms of Use</a>
+                        <a href="mailto:info@guestpov.ca?subject=GuestPOV%20Support">Support</a>
                       </li>
                       <li>
-                        <a href="#">Affiliates and Partners</a>
+                        <a href="/login">Sign in</a>
+                      </li>
+                      <li>
+                        <a href="/signup">Create an account</a>
                       </li>
                     </ul>
                   </div>

@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from "react";
 import { HostAlbumBar } from "../components/EventSwitcher";
+import EmptyMedia from "../components/EmptyMedia";
 import { useDemoLimit } from "../hooks/useDemoLimit";
 import { useToast } from "@chakra-ui/react";
 import DemoLimitNotice, {
@@ -536,6 +537,17 @@ const handleDelete = async (video) => {
 
       {/* grid */}
       <Box px={{ base: 3, md: 8 }}>
+        {!isPending && videos.length === 0 && (
+          <EmptyMedia
+            kind="videos"
+            canAdd={!demo.uploadsClosed}
+            onAdd={() =>
+              demo.blocked
+                ? demoLimitToast(demoToast, demo, "videos", isDemoHost)
+                : openUpload()
+            }
+          />
+        )}
         <Grid
           templateColumns={{
             base: "repeat(3,1fr)",
@@ -582,6 +594,8 @@ const handleDelete = async (video) => {
                       position="absolute"
                       inset={0}
                       bgImage={v.thumbUrl ? `url(${v.thumbUrl})` : "none"}
+                      // No thumbnail (not made yet / failed): still look like a video
+                      bgGradient={v.thumbUrl ? undefined : "linear(to-br, gray.700, gray.900)"}
                       bgSize="cover" // ✅ SAME AS PREVIEW
                       bgPosition="center" // ✅ CENTER CROP
                       bgRepeat="no-repeat"

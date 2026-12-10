@@ -1675,10 +1675,25 @@ ul.social-icons li a{
     border-radius: 3px;
 }
 #totop.top-visible {
-    height: 45px;
-    width: 45px;
-    font-size: 22px;
+    height: 44px;
+    width: 44px;
+    font-size: 20px;
+    line-height: 38px;
     display: inline;
+    border-radius: 50%;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+    opacity: 0.9;
+}
+#totop.top-visible:hover { opacity: 1; }
+/* Phones: smaller and tucked into the corner so it covers less text */
+@media (max-width: 767px) {
+    #totop { right: 14px; bottom: 16px; }
+    #totop.top-visible {
+        height: 36px;
+        width: 36px;
+        font-size: 16px;
+        line-height: 31px;
+    }
 }
 
 
@@ -2157,4 +2172,9 @@ article.post blockquote p{
 }
 .title-img img{
     margin: 0 auto;
+}
+/* Hero "How it works?" button: dark text on the gold so it reads clearly */
+.tp-caption.highlight-skin-button,
+.tp-caption.highlight-skin-button:visited {
+    color: #1f1a17 !important;
 }

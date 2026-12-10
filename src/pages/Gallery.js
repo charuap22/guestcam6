@@ -7,6 +7,7 @@ import DemoLimitNotice, {
   EventClosedScreen,
 } from "../components/DemoLimitNotice";
 import React, { useState, useEffect, useRef } from "react";
+import EmptyMedia from "../components/EmptyMedia";
 import { useParams } from "react-router-dom";
 import { useAuthContext } from "../hooks/useAuthContext";
 import { useCollection } from "../hooks/useCollection";
@@ -948,6 +949,16 @@ if (!eventLoading && !eventDoc) {
               <ImageCardSkeleton key={i} />
             ))}
           </Grid>
+        ) : safeImages.length === 0 ? (
+          <EmptyMedia
+            kind="photos"
+            canAdd={allowUpload && !demo.uploadsClosed}
+            onAdd={() =>
+              demo.blocked
+                ? demoLimitToast(demoToast, demo, "photos", isDemoHost)
+                : openUpload()
+            }
+          />
         ) : (
           <Grid
             templateColumns={{

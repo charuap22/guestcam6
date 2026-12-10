@@ -26,8 +26,9 @@ import "firebase/storage";
 import { useParams } from "react-router-dom";
 import { useAuthContext } from "../hooks/useAuthContext";
 import HeaderSpacer from "../components/HeaderSpacer";
-import { FiTrash2 } from "react-icons/fi";
+import { FiTrash2, FiDownload } from "react-icons/fi";
 import UniversalUploadModal from "../components/UniversalUploadModal";
+import { downloadGuestbookCsv } from "../utils/guestbookCsv";
 
 import { useToast } from "@chakra-ui/react";
 import { useRef } from "react";
@@ -51,6 +52,7 @@ export default function Guestbook() {
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(true);
   const [adminId, setAdminId] = useState(null);
+  const [eventName, setEventName] = useState("");
 
   const toast = useToast();
   const inputRef = useRef(null);
@@ -100,6 +102,7 @@ useEffect(() => {
       .then((doc) => {
         if (doc.exists) {
           setAdminId(doc.data().adminId);
+          setEventName(doc.data().eventName || doc.data().name || "");
         }
       });
   }, [eventId, db]);
@@ -257,9 +260,22 @@ useEffect(() => {
 
           {/* ================= GUEST MESSAGES ================= */}
           <Box w={{ base: "100%", md: "70%" }}>
-            <Text fontWeight="600" mb={4} pb={10}>
-              Guest Messages
-            </Text>
+            <Flex align="center" justify="space-between" gap={3} mb={4} pb={10}>
+              <Text as="span" m={0} fontWeight="600">
+                Guest Messages
+              </Text>
+              {user && user.uid === adminId && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  leftIcon={<FiDownload />}
+                  isDisabled={!messages.some((m) => !m.deleted)}
+                  onClick={() => downloadGuestbookCsv(messages, eventName)}
+                >
+                  Download CSV
+                </Button>
+              )}
+            </Flex>
 
             <SimpleGrid columns={{ base: 1, sm: 2, xl: 3 }} spacing={6}>
               {messages

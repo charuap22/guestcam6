@@ -221,6 +221,18 @@ const getAuthErrorMessage = (err) => {
           justify="center"
         >
           <Stack spacing={4} w="full" maxW="md">
+            {/* Phones: the brand panel sits below the form, so show the logo here */}
+            <Box
+              as="a"
+              href="/"
+              display={{ base: "inline-flex", md: "none" }}
+              alignSelf="flex-start"
+              mb={1}
+              ml={-2}
+              aria-label="GuestPOV home"
+            >
+              <img src="/images/GuestPOV.svg" alt="GuestPOV" style={{ height: 52, width: "auto", display: "block" }} />
+            </Box>
             <Heading fontSize="2xl">Sign in to your account</Heading>
             <Text pb="20px">
               Don't have an account?{" "}
