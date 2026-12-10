@@ -158,7 +158,10 @@ const About = () => {
                   style={{
                     width: "100%",
                     height: "100%",
-                    objectFit: "cover",
+                    // The picture carries its own headline; show it whole
+                    // (cover cropped "ENJOY ALL CAPTURED MOMENTS").
+                    objectFit: "contain",
+                    backgroundColor: "#f2f1ee",
                     display: "block",
                     transition: "transform 0.6s ease",
                   }}

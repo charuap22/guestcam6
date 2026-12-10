@@ -106,10 +106,10 @@ const Menu = () => {
                             <a href="/usecases#privateparty">Private Party</a>
                           </li>
                           <li>
-                            <a href="/usecases#Corporate">Corporate Party</a>
+                            <a href="/usecases#corporate">Corporate Party</a>
                           </li>
                           <li>
-                            <a href="/usecases#wedding">Birthdays</a>
+                            <a href="/usecases#birthday">Birthdays</a>
                           </li>
                         </ul>
                       </li>

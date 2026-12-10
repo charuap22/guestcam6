@@ -191,16 +191,19 @@ export default function WhatWeDo() {
             <b>elegant presentation </b>for your event — designed for modern
             hosts and memorable celebrations.
           </Text>
-          <h3>
-            {" "}
+          <Text
+            as="h3"
+            fontSize={{ base: "20px", md: "26px" }}
+            lineHeight="1.45"
+          >
             Create <strong>separate albums for every special moment</strong> —
             the wedding ceremony, cocktail night, haldi, or reception. Each
             album can have its <strong> own QR code and sharing link</strong> ,
             so guests only see what’s relevant.{" "}
             <strong> Download every album or event gallery separately </strong>{" "}
             for easy keepsakes and sharing.
-          </h3>
-          <HStack spacing={3} mt={2}>
+          </Text>
+          <HStack spacing={3} mt={2} flexWrap="wrap" rowGap={2}>
             <Tag bg="#e6c250" px={4} py={2} fontSize="sm">
               No Apps Required
             </Tag>
@@ -250,7 +253,7 @@ export default function WhatWeDo() {
             ))}
           </VStack>
           <HStack pt={4} spacing={4}>
-            <HStack pt={4} spacing={4}>
+            <HStack pt={4} spacing={4} flexWrap="wrap" rowGap={3}>
               <Button
                 as={RouterLink}
                 to="/howitworks"

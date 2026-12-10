@@ -137,6 +137,18 @@ const UseCases = () => {
     return () => observer.disconnect();
   }, []);
 
+  // Menu / footer links (/usecases#wedding, #birthday, ...) scroll to that
+  // card once the page has rendered.
+  useEffect(() => {
+    const id = decodeURIComponent((window.location.hash || "").slice(1));
+    if (!id) return undefined;
+    const timer = setTimeout(() => {
+      const el = document.getElementById(id);
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, []);
+
   return (
     <>
       <Header
@@ -160,6 +172,8 @@ const UseCases = () => {
               {useCasesData.map((uc, i) => (
                 <Box
                   key={uc.id}
+                  id={uc.id}
+                  scrollMarginTop="110px"
                   bg={cardBg}
                   borderRadius="xl"
                   boxShadow="md"

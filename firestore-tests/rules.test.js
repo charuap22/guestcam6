@@ -523,6 +523,27 @@ for (const mode of loadModes()) {
           eventId: 'e1', userId: 'olivia', url: 'u', filename: 'a.jpg', createdAt: new Date(),
         }));
       });
+      it("a guest cannot edit or delete another guest's photo, video or message", async () => {
+        const gia = env.authenticatedContext('guest2').firestore();
+        for (const path of ['gallery/g1', 'videos/v1', 'guestbook/gb1']) {
+          await assertFails(updateDoc(doc(gia, path), { url: 'evil', displayName: 'pwned' }));
+          await assertFails(deleteDoc(doc(gia, path)));
+        }
+        await assertFails(updateDoc(doc(gia, 'guests/guest1'), { displayName: 'pwned' }));
+      });
+      it('nobody edits an uploaded photo or video; the uploader can delete it', async () => {
+        await assertFails(updateDoc(doc(guest, 'gallery/g1'), { url: 'other' }));
+        await assertFails(updateDoc(doc(guest, 'videos/v1'), { url: 'other' }));
+        await assertSucceeds(deleteDoc(doc(guest, 'gallery/g1')));
+        await assertSucceeds(deleteDoc(doc(guest, 'videos/v1')));
+        await assertSucceeds(updateDoc(doc(guest, 'guestbook/gb1'), { message: 'edited' }));
+      });
+      it('guests cannot create, edit or delete events (only createEvent can create)', async () => {
+        await assertFails(setDoc(doc(guest, 'events/mine'), { adminId: 'guest1', eventName: 'x' }));
+        await assertFails(setDoc(doc(olivia, 'events/mine'), { adminId: 'olivia', eventName: 'x' }));
+        await assertFails(updateDoc(doc(guest, 'events/e1'), { siteCloses: Timestamp.fromMillis(Date.now() + 9e11) }));
+        await assertFails(deleteDoc(doc(guest, 'events/e1')));
+      });
       it('event owner edits own event and deletes a guest photo; others cannot', async () => {
         await assertSucceeds(updateDoc(doc(olivia, 'events/e1'), { name: 'Our Wedding' }));
         await assertFails(updateDoc(doc(alice, 'events/e1'), { name: 'pwned' }));

@@ -74,7 +74,7 @@ const Footer = () => {
                         <a href="/about">About Us</a>
                       </li>
                       <li>
-                        <a href="/contact">Contact</a>
+                        <a href="mailto:info@guestpov.ca?subject=GuestPOV%20Inquiry">Contact</a>
                       </li>
                       <li>
                         <a href="/usecases">Events</a>
@@ -87,13 +87,13 @@ const Footer = () => {
                     <h4 className="widget-title">Our Services </h4>
                     <ul className="menu-footer-services">
                       <li>
-                        <a href="/usecases">Weddings</a>
+                        <a href="/usecases#wedding">Weddings</a>
                       </li>
                       <li>
-                        <a href="/usecases">Corporate </a>
+                        <a href="/usecases#corporate">Corporate</a>
                       </li>
                       <li>
-                        <a href="/usecases">Birthdays</a>
+                        <a href="/usecases#birthday">Birthdays</a>
                       </li>
                       <li>
                         <a href="/usecases">Celebrations</a>
@@ -131,7 +131,7 @@ const Footer = () => {
               <div className="col-md-8 col-sm-12 col-xs-12 ttm-footer2-left">
                 <div className="company-info">
                   <div className="company-logo">
-                    <img src="images/GuestPOV.svg" alt="company-logo" />
+                    <img src="/images/GuestPOV.svg" alt="GuestPov" />
                   </div>
                   <div className="company-desc">
                     <Text color="gray.600" mt={4}>
@@ -159,13 +159,13 @@ const Footer = () => {
                         href="https://www.instagram.com/guestpov_official/"
                         target="_blank"
                       >
-                        <i className="fa fa-twitter"></i>
+                        <i className="fa fa-instagram"></i>
                       </a>
                     </li>
                   
                   </ul>
                 </div>
-                <p>Copyright © 2025 Guestpov. All rights reserved.</p>
+                <p>Copyright © {new Date().getFullYear()} GuestPov. All rights reserved.</p>
               </div>
             </div>
           </div>

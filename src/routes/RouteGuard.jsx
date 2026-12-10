@@ -61,7 +61,18 @@ export default function RouteGuard({ children, access }) {
     location.pathname,
   ]);
 
-  if (isLoading) {
+  // Never draw an owner page for someone who is about to be sent away
+  // (signed out, invite-link guest, or no plan). The database rules refuse
+  // their data anyway; this just stops the page flashing up first.
+  const denied =
+    !isLoading &&
+    (!user ||
+      (access === "owner" &&
+        (user.isAnonymous ||
+          UserInfo?.role === "guest" ||
+          currentPlan === null)));
+
+  if (isLoading || denied) {
     return (
       <Center minH="60vh">
         <Spinner size="xl" />

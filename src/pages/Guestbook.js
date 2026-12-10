@@ -228,6 +228,13 @@ useEffect(() => {
               Your Messages
             </Text>
 
+            {!messages.some((m) => m.userId === user.uid && !m.deleted) && (
+              <Text as="span" m={0} display="block" mt={-6} fontSize="sm" color="gray.500">
+                You haven't left a message yet. Type one below or add a photo
+                or video with +.
+              </Text>
+            )}
+
             <Flex direction="column" gap={6}>
               {messages
                 .filter((m) => m.userId === user.uid && !m.deleted)
