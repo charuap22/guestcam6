@@ -311,6 +311,8 @@ const { documents: videosRaw, isPending } = useCollection(
 );
 
 const videos = videosRaw || [];
+// Loaded and empty: show only the empty state (no Select / floating Add).
+const videosEmpty = !isPending && videos.length === 0;
 
 
  const { document: eventDoc } = useDocument("events", id);
@@ -461,15 +463,24 @@ const handleDelete = async (video) => {
         mb={4}
         align="center"
       >
-        <HStack>{isAdmin && <Tag colorScheme="yellow">Owner</Tag>}</HStack>
-        <Button
-          size="sm"
-          variant="outline"
-          borderRadius="full"
-          onClick={() => setSelectMode((s) => !s)}
-        >
-          {selectMode ? "Exit select" : "Select videos"}
-        </Button>
+        <HStack>
+          {isAdmin && (
+            <Tag colorScheme="yellow" borderRadius="full" px={3} py={1}>
+              Host
+            </Tag>
+          )}
+        </HStack>
+        {/* Nothing to select on an empty album */}
+        {!videosEmpty && (
+          <Button
+            size="sm"
+            variant="outline"
+            borderRadius="full"
+            onClick={() => setSelectMode((s) => !s)}
+          >
+            {selectMode ? "Exit select" : "Select videos"}
+          </Button>
+        )}
       </Flex>
 
       {/* select toolbar (IDENTICAL STRUCTURE) */}
@@ -537,9 +548,10 @@ const handleDelete = async (video) => {
 
       {/* grid */}
       <Box px={{ base: 3, md: 8 }}>
-        {!isPending && videos.length === 0 && (
+        {videosEmpty && (
           <EmptyMedia
             kind="videos"
+            isHost={isAdmin}
             canAdd={!demo.uploadsClosed}
             onAdd={() =>
               demo.blocked
@@ -718,10 +730,13 @@ const handleDelete = async (video) => {
         maxW={{ md: "380px" }}
         zIndex={1000}
       />
+      {/* The empty state has its own Add button; don't show two. */}
+      {!videosEmpty && (
       <Box
         position="fixed"
         bottom={{ base: 4, md: 6 }}
         right={{ base: 4, md: 8 }}
+        zIndex={1000}
       >
         <Button
           onClick={() =>
@@ -741,6 +756,7 @@ const handleDelete = async (video) => {
           Add Videos
         </Button>
       </Box>
+      )}
 
       <Viewer
         isOpen={viewerOpen}

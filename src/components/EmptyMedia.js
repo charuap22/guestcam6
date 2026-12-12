@@ -4,7 +4,7 @@ import { Box, Button, Center, Icon, Text } from "@chakra-ui/react";
 import { AddIcon } from "@chakra-ui/icons";
 import { MdPhotoLibrary, MdVideocam } from "react-icons/md";
 
-export default function EmptyMedia({ kind = "photos", canAdd, onAdd }) {
+export default function EmptyMedia({ kind = "photos", canAdd, onAdd, isHost }) {
   const isVideo = kind === "videos";
   return (
     <Center py={{ base: 14, md: 20 }} px={4}>
@@ -24,7 +24,9 @@ export default function EmptyMedia({ kind = "photos", canAdd, onAdd }) {
           No {kind} yet
         </Text>
         <Text as="span" m={0} mt={1} display="block" fontSize="sm" color="gray.500">
-          {canAdd
+          {isHost
+            ? `Share your QR code or guest link. ${isVideo ? "Videos" : "Photos"} your guests add will appear here.`
+            : canAdd
             ? `Be the first to share ${isVideo ? "a video" : "a photo"} from the event.`
             : `${isVideo ? "Videos" : "Photos"} shared at this event will appear here.`}
         </Text>

@@ -758,6 +758,8 @@ if (!eventLoading && !eventDoc) {
 
   // Guests can see ALL images
   const safeImages = images || [];
+  // Loaded and empty: show only the empty state (no Select / floating Add).
+  const galleryEmpty = !(eventLoading || isPending) && safeImages.length === 0;
 
   const displayUploaderName = (img) => {
     if (img?.uploaderName && img.uploaderName !== "Guest")
@@ -789,21 +791,24 @@ if (!eventLoading && !eventDoc) {
         <HStack spacing={3}>
           {isAdmin && (
             <Tag colorScheme="yellow" borderRadius="full" px={3} py={1}>
-              Owner
+              Host
             </Tag>
           )}
         </HStack>
 
-        <HStack spacing={3}>
-          <Button
-            size="sm"
-            variant="outline"
-            borderRadius="full"
-            onClick={() => setSelectMode((s) => !s)}
-          >
-            {selectMode ? "Exit select" : "Select images"}
-          </Button>
-        </HStack>
+        {/* Nothing to select on an empty album */}
+        {!galleryEmpty && (
+          <HStack spacing={3}>
+            <Button
+              size="sm"
+              variant="outline"
+              borderRadius="full"
+              onClick={() => setSelectMode((s) => !s)}
+            >
+              {selectMode ? "Exit select" : "Select images"}
+            </Button>
+          </HStack>
+        )}
       </Flex>
 
       {eventLoading && (
@@ -952,6 +957,7 @@ if (!eventLoading && !eventDoc) {
         ) : safeImages.length === 0 ? (
           <EmptyMedia
             kind="photos"
+            isHost={isAdmin}
             canAdd={allowUpload && !demo.uploadsClosed}
             onAdd={() =>
               demo.blocked
@@ -1081,7 +1087,8 @@ if (!eventLoading && !eventDoc) {
           zIndex={1000}
         />
       )}
-      {allowUpload && (
+      {/* The empty state has its own Add button; don't show two. */}
+      {allowUpload && !galleryEmpty && (
         <Box
           position="fixed"
           bottom={{ base: 4, md: 6 }}
