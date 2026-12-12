@@ -260,7 +260,7 @@ useEffect(() => {
           <Box w={{ base: "100%", md: "70%" }}>
             <Flex align="center" justify="space-between" gap={3} mb={4} pb={10}>
               <Text as="span" m={0} fontWeight="600">
-                Guest Messages
+                {user && user.uid === adminId ? "Guest Messages" : "Messages from others"}
               </Text>
               {user && user.uid === adminId && (
                 <Button
@@ -413,6 +413,25 @@ function MessageCard({ m, role, canDelete, onDelete }) {
         <Text fontSize="lg" fontWeight="600" textAlign="center">
           {m.displayName}
         </Text>
+        {/* Guests see the host's messages among theirs: say who it is. */}
+        {role === "host" && (
+          <Text
+            as="span"
+            m={0}
+            display="table"
+            mx="auto"
+            mt={1}
+            px={2}
+            py={0.5}
+            fontSize="xs"
+            fontWeight="700"
+            color="#8a6d1f"
+            bg="#f3ead0"
+            borderRadius="full"
+          >
+            Host
+          </Text>
+        )}
 
         {m.type === "text" && (
           <Text fontSize="sm" textAlign="center" mt={2}>
