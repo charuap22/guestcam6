@@ -10,8 +10,6 @@ import {
   Flex,
   Text,
   Avatar,
-  AspectRatio,
-  IconButton,
   SimpleGrid,
   Spinner,
   Textarea,
@@ -277,6 +275,14 @@ useEffect(() => {
               )}
             </Flex>
 
+            {!messages.some((m) => m.userId !== user.uid && !m.deleted) && (
+              <Text as="span" m={0} display="block" fontSize="sm" color="gray.500" mt={-6}>
+                {user.uid === adminId
+                  ? "No messages from guests yet. They'll appear here as guests write them."
+                  : "No messages from other guests yet."}
+              </Text>
+            )}
+
             <SimpleGrid columns={{ base: 1, sm: 2, xl: 3 }} spacing={6}>
               {messages
                 .filter((m) => m.userId !== user.uid && !m.deleted)
@@ -369,6 +375,8 @@ useEffect(() => {
    MESSAGE CARD
 ====================================================== */
 function MessageCard({ m, role, canDelete, onDelete }) {
+  // Two-step delete: a tap asks first, so a stray tap can't remove a message.
+  const [confirming, setConfirming] = useState(false);
   const bgMap = {
     host: "#e5e6eb",
     self: "#f9f7eeff",
@@ -381,7 +389,7 @@ function MessageCard({ m, role, canDelete, onDelete }) {
         bg={bgMap[role]}
         px={6}
         pt={8}
-        pb={6}
+        pb={4}
         borderRadius="36px"
         boxShadow="sm"
         minH="120px"
@@ -412,41 +420,85 @@ function MessageCard({ m, role, canDelete, onDelete }) {
           </Text>
         )}
 
+        {/* Photos and videos keep their shape but never take more than
+            about half a phone screen. */}
         {m.type === "image" && (
-          <img
+          <Box
+            as="img"
             src={m.mediaUrl}
             alt=""
-            style={{ maxWidth: "100%", borderRadius: 16, marginTop: 8 }}
+            display="block"
+            mx="auto"
+            mt={2}
+            maxW="100%"
+            maxH={{ base: "55vh", md: "420px" }}
+            objectFit="contain"
+            borderRadius="16px"
           />
         )}
 
         {m.type === "video" && (
-          <AspectRatio ratio={9 / 16} mt={2}>
-            <video src={m.mediaUrl} controls />
-          </AspectRatio>
+          <Box
+            as="video"
+            src={m.mediaUrl}
+            controls
+            playsInline
+            preload="metadata"
+            display="block"
+            w="100%"
+            maxH={{ base: "55vh", md: "420px" }}
+            mt={2}
+            bg="black"
+            borderRadius="16px"
+          />
         )}
 
         <Divider my={3} opacity={0.3} />
 
-        <Text fontSize="xs" color="gray.400" textAlign="right">
-          {timeAgo(m.createdAt)}
-        </Text>
+        {confirming ? (
+          <Flex align="center" justify="space-between" gap={2} flexWrap="wrap">
+            <Text as="span" m={0} fontSize="sm" fontWeight="600" color="gray.700">
+              Delete this message?
+            </Text>
+            <Flex gap={2}>
+              <Button size="xs" variant="ghost" onClick={() => setConfirming(false)}>
+                Cancel
+              </Button>
+              <Button
+                size="xs"
+                colorScheme="red"
+                onClick={() => {
+                  setConfirming(false);
+                  onDelete(m.id);
+                }}
+              >
+                Delete
+              </Button>
+            </Flex>
+          </Flex>
+        ) : (
+          <Flex align="center" justify="space-between" minH="24px">
+            {canDelete ? (
+              <Button
+                size="xs"
+                variant="ghost"
+                color="gray.500"
+                leftIcon={<FiTrash2 />}
+                _hover={{ color: "red.500", bg: "red.50" }}
+                onClick={() => setConfirming(true)}
+                aria-label="Delete message"
+              >
+                Delete
+              </Button>
+            ) : (
+              <Box />
+            )}
+            <Text as="span" m={0} fontSize="xs" color="gray.400">
+              {timeAgo(m.createdAt)}
+            </Text>
+          </Flex>
+        )}
       </Box>
-
-      {canDelete && (
-        <IconButton
-          icon={<FiTrash2 />}
-          size="xs"
-          aria-label="Delete message"
-          variant="ghost"
-          color="gray.400"
-          _hover={{ color: "red.400", bg: "transparent" }}
-          position="absolute"
-          bottom="-14px"
-          right="12px"
-          onClick={() => onDelete(m.id)}
-        />
-      )}
     </Box>
   );
 }
