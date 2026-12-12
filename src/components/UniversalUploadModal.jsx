@@ -13,6 +13,7 @@ import {
   ModalContent,
   ModalBody,
   ModalCloseButton,
+  useToast,
 } from "@chakra-ui/react";
 import { AddIcon, CloseIcon } from "@chakra-ui/icons";
 import firebase from "firebase/app";
@@ -36,6 +37,11 @@ export default function UniversalUploadModal({
   const [progressMap, setProgressMap] = useState({});
   const [uploading, setUploading] = useState(false); // ✅ ADDED
   const [limitNote, setLimitNote] = useState("");
+  const toast = useToast();
+
+  // "photos" / "videos" / "photos or videos", from what this window accepts.
+  const kindLabel =
+    accept === "image/*" ? "photos" : accept === "video/*" ? "videos" : "photos or videos";
 
   /* ---------- FILE SELECT ---------- */
   const handleSelect = (e) => {
@@ -62,12 +68,10 @@ export default function UniversalUploadModal({
   };
 
   /* ---------- UPLOAD ---------- */
-  const startUpload = async () => {
-    if (!files.length) return;
-
-    setUploading(true); // ✅ DISABLE BUTTON
-
-    files.forEach(({ file, id }) => {
+  // Uploads every file, then reports once: closes with "4 photos uploaded",
+  // or keeps the failed files in the list (with a message) to try again.
+  const uploadOne = ({ file, id }) =>
+    new Promise((resolve) => {
       const type = file.type.startsWith("video") ? "video" : "image";
       const path = `guestbook/${eventId}/${type}s/${Date.now()}-${file.name}`;
       const ref = firebase.storage().ref(path);
@@ -83,24 +87,71 @@ export default function UniversalUploadModal({
           );
           setProgressMap((p) => ({ ...p, [id]: percent }));
         },
-        console.error,
-        async () => {
-          const url = await ref.getDownloadURL();
-
-          await onUploadComplete({
-            type,
-            mediaUrl: url,
-            file,
-            storagePath: path, // 🔥 PASS EXACT PATH
+        (err) => {
+          console.error("Upload failed:", err);
+          setProgressMap((p) => {
+            const next = { ...p };
+            delete next[id];
+            return next;
           });
-
-          setFiles((prev) => prev.filter((f) => f.id !== id));
-
-          setTimeout(() => setUploading(false), 300);
-          console.log("UPLOAD PATH:", path);
+          // Cancelled by the user: not a failure worth reporting.
+          resolve(err?.code === "storage/canceled" ? "cancelled" : "failed");
+        },
+        async () => {
+          try {
+            const url = await ref.getDownloadURL();
+            await onUploadComplete({
+              type,
+              mediaUrl: url,
+              file,
+              storagePath: path, // 🔥 PASS EXACT PATH
+            });
+            setFiles((prev) => prev.filter((f) => f.id !== id));
+            resolve("ok");
+          } catch (err) {
+            console.error("Saving upload failed:", err);
+            resolve("failed");
+          }
         },
       );
     });
+
+  const startUpload = async () => {
+    if (!files.length) return;
+    setUploading(true);
+
+    const results = await Promise.all(files.map(uploadOne));
+    const ok = results.filter((r) => r === "ok").length;
+    const failed = results.filter((r) => r === "failed").length;
+    const one = kindLabel === "photos" ? "photo" : kindLabel === "videos" ? "video" : "file";
+    const many = kindLabel === "photos or videos" ? "files" : kindLabel;
+
+    setUploading(false);
+    uploadTasks.current = {};
+
+    if (failed === 0) {
+      if (ok > 0) {
+        toast({
+          title: `${ok} ${ok === 1 ? one : many} uploaded`,
+          status: "success",
+          duration: 2500,
+          position: "top",
+        });
+      }
+      setProgressMap({});
+      onClose();
+    } else {
+      toast({
+        title: `${failed} ${failed === 1 ? one : many} couldn't be uploaded`,
+        description:
+          (ok ? `${ok} uploaded. ` : "") +
+          "Check your connection and try again. Very large files may be over the size limit.",
+        status: "error",
+        duration: 6000,
+        isClosable: true,
+        position: "top",
+      });
+    }
   };
 
   /* ---------- CANCEL ---------- */
@@ -124,7 +175,7 @@ export default function UniversalUploadModal({
         />
         <ModalBody>
           <Text fontWeight="600" mb={3}>
-            Upload photos or videos
+            Add {kindLabel}
           </Text>
 
           <Box
@@ -162,7 +213,10 @@ export default function UniversalUploadModal({
                     <video src={f.preview} />
                   </AspectRatio>
                 ) : (
-                  <Image src={f.preview} borderRadius="md" />
+                  // Square, like the album grid, whatever the photo's shape.
+                  <AspectRatio ratio={1}>
+                    <Image src={f.preview} borderRadius="md" objectFit="cover" />
+                  </AspectRatio>
                 )}
 
                 <IconButton
@@ -197,7 +251,7 @@ export default function UniversalUploadModal({
             isLoading={uploading} // ✅ SPINNER
             loadingText="Uploading..."
           >
-            Upload
+            {files.length ? `Upload ${files.length}` : "Upload"}
           </Button>
         </ModalBody>
       </ModalContent>

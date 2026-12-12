@@ -262,7 +262,10 @@ const Viewer = ({
             bg="rgba(0,0,0,0.6)"
           >
             <Text color="white" fontWeight="600">
-              {current.uploaderName || "Guest"}
+              {/* Same wording as the photo viewer */}
+              {isAdmin && currentUser && current.createdBy === currentUser.uid
+                ? "You (Host)"
+                : current.uploaderName || "Guest"}
             </Text>
             <Text color="whiteAlpha.700" fontSize="xs">
               {timeAgoFromTimestamp(current.createdAt)}
@@ -487,7 +490,8 @@ const handleDelete = async (video) => {
       {selectMode && (
         <Fade in>
           <Flex
-            px={{ base: 4, md: 8 }}
+            mx={{ base: 3, md: 8 }}
+            px={{ base: 3, md: 6 }}
             py={3}
             mb={4}
             bg="white"
@@ -504,7 +508,7 @@ const handleDelete = async (video) => {
               </Button>
               <Tag>{selected.size} selected</Tag>
             </HStack>
-            <HStack>
+            <HStack flexWrap="wrap" rowGap={2}>
               <Button
                 size="sm"
                 bg="gray.900"

@@ -304,7 +304,7 @@ const getUploaderLabel = (img) => {
 
   // Owner uploaded (viewer user is owner)
   if (isAdmin && img.createdBy === currentUser?.uid) {
-    return "You (Owner)";
+    return "You (Host)";
   }
 
   // Named user
@@ -323,8 +323,9 @@ const getUploaderLabel = (img) => {
       trapFocus={false} // 🔹 REQUIRED for keyboard arrows
       autoFocus={false}
     >
-      <ModalOverlay bg="blackAlpha.800" />
-      <ModalContent bg="transparent" boxShadow="none">
+      <ModalOverlay bg="blackAlpha.900" />
+      {/* Solid dark backdrop: the page grid must not show through. */}
+      <ModalContent bg="rgba(12,12,14,0.97)" boxShadow="none">
         <ModalBody p={0} h="100vh">
           {/* ===== TOP BAR ===== */}
           <Flex
@@ -372,14 +373,21 @@ const getUploaderLabel = (img) => {
 
           {/* ===== IMAGE ===== */}
           {/* ===== IMAGE ===== */}
+          {/* Pinned between the top buttons and the bottom caption, so the
+              photo is always centred (h="100%" didn't resolve on phones
+              and left the photo at the top, under the buttons). */}
           <Center
-            h="100%"
+            position="absolute"
+            top="64px"
+            bottom="72px"
+            left={0}
+            right={0}
             onTouchStart={onTouchStart}
             onTouchMove={onTouchMove}
             onTouchEnd={onTouchEnd}
             onClick={onDoubleTap}
           >
-            <Box position="relative">
+            <Center position="relative" h="100%" w="100%">
               {/* Skeleton */}
               {imgLoading && (
                 <Box
@@ -405,7 +413,7 @@ const getUploaderLabel = (img) => {
               {/* Image */}
               <ChakraImage
                 src={currentImage.url}
-                maxH="90vh"
+                maxH="100%"
                 maxW="95vw"
                 objectFit="contain"
                 transform={`scale(${scale})`}
@@ -415,7 +423,7 @@ const getUploaderLabel = (img) => {
                 onLoad={() => setImgLoading(false)}
                 onError={() => setImgLoading(false)}
               />
-            </Box>
+            </Center>
           </Center>
 
           {/* ===== ARROWS ===== */}
@@ -826,7 +834,8 @@ if (!eventLoading && !eventDoc) {
       {selectMode && (
         <Fade in={selectMode}>
           <Flex
-            px={{ base: 4, md: 8 }}
+            mx={{ base: 3, md: 8 }}
+            px={{ base: 3, md: 6 }}
             py={3}
             mb={4}
             align="center"
@@ -853,8 +862,8 @@ if (!eventLoading && !eventDoc) {
               </Tag>
             </HStack>
 
-            {/* RIGHT ACTIONS */}
-            <HStack spacing={2}>
+            {/* RIGHT ACTIONS (wrap on phones so nothing runs off) */}
+            <Flex gap={2} flexWrap="wrap">
               {/* DOWNLOAD */}
               <Button
                 size="sm"
@@ -904,7 +913,7 @@ if (!eventLoading && !eventDoc) {
               >
                 Clear
               </Button>
-            </HStack>
+            </Flex>
           </Flex>
         </Fade>
       )}
