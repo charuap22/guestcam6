@@ -251,9 +251,12 @@ if (!firstEvent) {
             size="lg"
             borderRadius="full"
             w="100%"
+            bg="#EBD9A6"
+            color="#3A2F2A"
+            _hover={{ bg: "#D1B7A1" }}
             onClick={() => history.push("/admin/create-event")}
           >
-            Create Event
+            + Create Event
           </Button>
         </VStack>
       </Center>

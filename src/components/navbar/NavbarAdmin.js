@@ -43,6 +43,7 @@ export default function AdminNavbar(props) {
     if (path.includes("/gallery")) return "Photos";
     if (path.includes("/videos")) return "Videos";
     if (path.includes("/guestbook")) return "Guestbook";
+    if (path.includes("/canvatemplates")) return "Print Materials";
     if (
       path.includes("/edit-event") ||
       path.includes("/create-event") ||

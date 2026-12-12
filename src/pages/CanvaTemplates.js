@@ -28,19 +28,16 @@ import BusinessCard_vertical_DigitalGuestbook from "../assets/canva/BusinessCard
 
 import {
   Box,
+  Center,
   Flex,
+  HStack,
   Image,
-  List,
-  ListItem,
   SimpleGrid,
-  chakra,
   Heading,
   Text,
-  ListIcon,
 } from "@chakra-ui/react";
 import { useParams } from "react-router-dom";
 import { Link } from "react-router-dom";
-import { MdCheckCircle } from "react-icons/md";
 const CanvaTemplates = () => {
   const { type } = useParams();
   const [error, setError] = useState(false);
@@ -158,23 +155,23 @@ const templatesRef = useRef(null);
   if (type == "10x15") {
     srces_1sided = srces_10x15_1s;
     srces_2sided = srces_10x15_2s;
-    title = "Table Card Templates (10 x 15 cm)";
+    title = "Table cards (10 × 15 cm)";
   } else if (type == "20x20") {
     srces_1sided = srces_20x20_1s;
     srces_2sided = srces_20x20_2s;
-    title = "Photobooth Signages (20 x 20 cm)";
+    title = "Photobooth signs (20 × 20 cm)";
   } else if (type == "10x10") {
     srces_1sided = srces_10x10_1s;
     srces_2sided = srces_10x10_2s;
-    title = "Table Card Templates (10 x 10 cm)";
+    title = "Table cards (10 × 10 cm)";
   } else if (type == "50x65") {
     srces_1sided = srces_50x65_1s;
     srces_2sided = srces_50x65_2s;
-    title = "Signage Templates (50 x 65 cm)";
+    title = "Large signage (50 × 65 cm)";
   } else if (type == "BusinessCard") {
     srces_1sided = srces_BusinessCard_1s;
     srces_2sided = srces_BusinessCard_2s;
-    title = "Take Home QR Code Cards ( Business Card Size )";
+    title = "Take-home QR code cards (business card size)";
   } else {
     title = "";
   }
@@ -188,98 +185,102 @@ const templatesRef = useRef(null);
     }
   }, [type]);
 
+  const sizes = [
+    { type: "10x15", label: "Table cards", size: "10 × 15 cm", count: srces_10x15_1s.length + srces_10x15_2s.length },
+    { type: "10x10", label: "Table cards", size: "10 × 10 cm", count: srces_10x10_1s.length + srces_10x10_2s.length },
+    { type: "20x20", label: "Photobooth signs", size: "20 × 20 cm", count: srces_20x20_1s.length + srces_20x20_2s.length },
+    { type: "50x65", label: "Large signage", size: "50 × 65 cm", count: srces_50x65_1s.length + srces_50x65_2s.length },
+    { type: "BusinessCard", label: "Take-home cards", size: "Business card", count: srces_BusinessCard_1s.length + srces_BusinessCard_2s.length },
+  ];
+  const total = sizes.reduce((n, s) => n + s.count, 0);
+
   return (
     <>
       <Flex
         textAlign={"center"}
-        mt={20}
+        mt={{ base: 28, md: 20 }}
         justifyContent={"center"}
         direction={"column"}
         width={"full"}
         overflow={"hidden"}
       >
-        <Box width={"100%"} maxW="90%" margin={"auto"}>
-          <chakra.h1
-            py={5}
-            fontSize={38}
-            fontFamily={"Work Sans"}
-            fontWeight={"bold"}
-            color={"gray.700"}
-          >
-            Canva Templates
-          </chakra.h1>
-          <Heading as="h1" size="xl" pb={5} color={"gray.500"}>
-            Share Your QR Code Printed Materials
+        <Box width={"100%"} maxW="1100px" px={{ base: 4, md: 8 }} margin={"auto"}>
+          <Heading as="h1" m={0} fontSize={{ base: "2xl", md: "4xl" }} color="gray.800">
+            Print your QR code
           </Heading>
-          <Text pb={5} fontSize="md">
-            Check out our canva template qr code selection for the very best in
-            unique or custom, handmade pieces. Easily update them with your
-            unique QR code, personilze with your names and edit your message.
-            fully customizable template editor that allows you to personalize
-            your printable directly in your web browser.
-          </Text>
-          <Text pb={5}>
-            All you need to do is<br></br>
-            Purchase &gt; Personalize &gt; Print!
-          </Text>
-          <Text pb={5} textAlign={"center"}>
-            &#x2022; No waiting &#x2022; No software to install &#x2022; No
-            fonts to download.
+          <Text m={0} mt={3} mx="auto" maxW="640px" color="gray.600" fontSize={{ base: "md", md: "lg" }}>
+            {total} ready-made Canva designs for table cards, signs and
+            take-home cards. Add your QR code, your names and a message, then
+            print them at home or at any print shop.
           </Text>
 
-          <Text pb={5} textAlign={"center"}>
-            <b>Note:</b> You will need a free version of Canva account to use
-            them. <br></br>You can get them printed to display as Table Card
-            templates, Take Home Business Cards, , signage , photobooth or
-            anyway you like !
+          <HStack justify="center" spacing={{ base: 2, md: 4 }} mt={5} flexWrap="wrap" rowGap={2}>
+            {["Pick a design", "Open it in Canva", "Add your QR code & names", "Print"].map((step, i) => (
+              <HStack key={step} spacing={2}>
+                <Center w="24px" h="24px" rounded="full" bg="#b8962e" color="white" fontSize="xs" fontWeight="bold" flexShrink={0}>
+                  {i + 1}
+                </Center>
+                <Text as="span" m={0} fontSize="sm" fontWeight="semibold" color="gray.700">
+                  {step}
+                </Text>
+              </HStack>
+            ))}
+          </HStack>
+
+          <Text m={0} mt={4} fontSize="sm" color="gray.500">
+            You'll need a free Canva account. Download your QR code from the
+            dashboard first.
           </Text>
-          <Box width={"300px"} margin={"auto"} textAlign={"left"}>
-            <List spacing={3} color="yellow.600" fontWeight={600}>
-              <ListItem>
-                <ListIcon as={MdCheckCircle} color="green.500" />
-                <Link to={"/admin/canvatemplates/10x15"}>
-                  Table Card Templates (10 x 15 cm)
-                </Link>
-              </ListItem>
-              <ListItem>
-                <ListIcon as={MdCheckCircle} color="green.500" />
-                <Link to={"/admin/canvatemplates/20x20"}>
-                  Photobooth Signages (20 x 20 cm)
-                </Link>
-              </ListItem>
-              <ListItem>
-                <ListIcon as={MdCheckCircle} color="green.500" />
-                <Link to={"/admin/canvatemplates/10x10"}>
-                  Table Card Templates (10 x 10 cm)
-                </Link>
-              </ListItem>
-              <ListItem>
-                <ListIcon as={MdCheckCircle} color="green.500" />
-                <Link to={"/admin/canvatemplates/50x65"}>
-                  Signage Templates (50 x 65 cm)
-                </Link>
-              </ListItem>
-              <ListItem>
-                <ListIcon as={MdCheckCircle} color="green.500" />
-                <Link to={"/admin/canvatemplates/BusinessCard"}>
-                  Take Home QR Code Cards<br></br>&nbsp;&nbsp;&nbsp;&nbsp; (
-                  Business Card Size )
-                </Link>
-              </ListItem>
-            </List>
-          </Box>
-          <br />
-          <br />
-          <Heading
-            ref={templatesRef}
-            as="h3"
-            size="lg"
-            pb={5}
-            pt={5}
-            color={"gray.400"}
-          >
-            {title}
-          </Heading>
+
+          <SimpleGrid columns={{ base: 2, md: 3, lg: 5 }} spacing={{ base: 3, md: 4 }} mt={8}>
+            {sizes.map((s) => {
+              const active = type === s.type;
+              return (
+                <Box
+                  key={s.type}
+                  as={Link}
+                  to={`/admin/canvatemplates/${s.type}`}
+                  bg={active ? "#fbf5e4" : "white"}
+                  borderWidth="2px"
+                  borderColor={active ? "#b8962e" : "gray.100"}
+                  rounded="2xl"
+                  shadow="sm"
+                  px={3}
+                  py={4}
+                  textAlign="center"
+                  transition="all .2s"
+                  _hover={{ shadow: "md", transform: "translateY(-2px)", textDecoration: "none" }}
+                >
+                  <Text as="span" m={0} display="block" fontWeight="bold" color="gray.800">
+                    {s.label}
+                  </Text>
+                  <Text as="span" m={0} display="block" fontSize="sm" color="gray.500">
+                    {s.size}
+                  </Text>
+                  <Text as="span" m={0} mt={2} display="inline-block" fontSize="xs" fontWeight="semibold" color="#8a6d1f" bg="#f3ead0" px={2} py={0.5} rounded="full">
+                    {s.count} designs
+                  </Text>
+                </Box>
+              );
+            })}
+          </SimpleGrid>
+
+          {!type && (
+            <Text m={0} mt={8} color="gray.500">
+              Choose a size above to see its designs.
+            </Text>
+          )}
+
+          {title && (
+            <Box ref={templatesRef} scrollMarginTop="110px" pt={10} pb={4}>
+              <Heading as="h2" m={0} size="lg" color="gray.800">
+                {title}
+              </Heading>
+              <Text m={0} mt={2} fontSize="sm" color="gray.500">
+                Click a design to open it in Canva.
+              </Text>
+            </Box>
+          )}
         </Box>
         {error && <p className="error">{error}</p>}
         <SimpleGrid
@@ -287,7 +288,7 @@ const templatesRef = useRef(null);
           padding={"10px"}
           spacing={10}
           w="100%"
-          maxW="90%"
+          maxW="1100px"
           mx="auto"
         >
           {srces_1sided.map((src) => (
@@ -307,13 +308,12 @@ const templatesRef = useRef(null);
           padding={"10px"}
           spacing={10}
           w="100%"
-          maxW="90%"
+          maxW="1100px"
           mx="auto"
         >
           {srces_2sided.map((src) => (
-            <a href={src.link} target="_blank" rel="noreferrer">
+            <a key={src.image} href={src.link} target="_blank" rel="noreferrer">
               <Image
-                key={src.image}
                 w="100%"
                 borderRadius="xl"
                 mb={2}

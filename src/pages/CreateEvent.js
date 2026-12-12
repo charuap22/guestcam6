@@ -457,6 +457,14 @@ const CreateEvent = () => {
                   </Box>
                 </SimpleGrid>
                 <br></br>
+                {/* Repeat the problem next to Save: on phones the top of the
+                    form is out of view when Save is pressed. */}
+                {error && (
+                  <Alert status="error" rounded="lg" mb={3}>
+                    <AlertIcon />
+                    {error}
+                  </Alert>
+                )}
                 <Button
                   type="submit"
                   bg={"yellow.400"}
