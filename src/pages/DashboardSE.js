@@ -499,7 +499,7 @@ return (
               onClick={() => history.push("/admin/canvatemplates")}
               borderColor="gray.400"
             >
-              Open canva for printed cards and signs.
+              Print cards & signs (Canva)
             </Button>
 
             <Button
@@ -512,18 +512,17 @@ return (
             </Button>
 
             {/* TRUST POINTS */}
-            <Stack
-              spacing={1}
-              pt={2}
-              fontSize="xs"
-              color="gray.600"
-              textAlign="center"
-            >
-              <Text>• Share as a link through email, SMS, or chat apps</Text>
-              <Text>• Share as a QR code on printed cards and signs</Text>
-              <Text fontWeight="500">
-                • No app downloads. No registrations needed.
-              </Text>
+            <Stack spacing={1.5} pt={2} fontSize="sm" color="gray.600" align="center">
+              {[
+                "Share the link by email, SMS or chat apps",
+                "Put the QR code on printed cards and signs",
+                "No app to download, no sign-up for guests",
+              ].map((t) => (
+                <HStack key={t} spacing={2} align="flex-start">
+                  <Text as="span" m={0} color="#b8962e" fontWeight="bold">✓</Text>
+                  <Text as="span" m={0}>{t}</Text>
+                </HStack>
+              ))}
             </Stack>
           </Stack>
         </Box>
@@ -594,49 +593,36 @@ return (
             </Flex>
           </Stack>
 
-          {/* NAV ACTIONS */}
-          <HStack spacing={2} pt={2} flexWrap="wrap">
-            <Button
-              bg={primaryBg}
-              color={primaryText}
-              _hover={{ bg: primaryHover }}
-              borderRadius="full"
-              px={4}
-              py={4}
-              onClick={() =>
-                history.push(`/admin/gallery/owner/${firstEvent.id}`)
-              }
-            >
-              Photos
-            </Button>
-
-            <Button
-              borderRadius="full"
-              px={4}
-              py={4}
-              variant="outline"
-              onClick={() =>
-                history.push(`/admin/videos/owner/${firstEvent.id}`)
-              }
-              borderColor="gray.400"
-            >
-              Videos
-            </Button>
-
-            <Button
-              borderRadius="full"
-              px={4}
-              py={4}
-              bg="gray.900"
-              color="white"
-              _hover={{ bg: "gray.600" }}
-              onClick={() =>
-                history.push(`/admin/guestbook/owner/${firstEvent.id}`)
-              }
-            >
-              Guestbook
-            </Button>
-          </HStack>
+          {/* NAV ACTIONS: same tiles and colours as the guest dashboard */}
+          <SimpleGrid columns={3} spacing={3} pt={2}>
+            {[
+              { label: "Photos", icon: FaImages, bg: "teal.400", to: `/admin/gallery/owner/${firstEvent.id}` },
+              { label: "Videos", icon: FaVideo, bg: "orange.400", to: `/admin/videos/owner/${firstEvent.id}` },
+              { label: "Guestbook", icon: FaBook, bg: "blue.400", to: `/admin/guestbook/owner/${firstEvent.id}` },
+            ].map((t) => (
+              <Box
+                key={t.label}
+                as="button"
+                type="button"
+                onClick={() => history.push(t.to)}
+                bg="gray.50"
+                borderWidth="1px"
+                borderColor="gray.100"
+                rounded="xl"
+                py={4}
+                px={2}
+                transition="all .2s"
+                _hover={{ bg: "white", shadow: "md", transform: "translateY(-2px)" }}
+              >
+                <Center w="40px" h="40px" mx="auto" rounded="full" bg={t.bg} color="white">
+                  <t.icon size={16} />
+                </Center>
+                <Text as="span" m={0} mt={2} display="block" fontSize="sm" fontWeight="semibold" color="gray.700">
+                  {t.label}
+                </Text>
+              </Box>
+            ))}
+          </SimpleGrid>
         </Stack>
 
         <HStack justifyContent="flex-end" mt={6}>
