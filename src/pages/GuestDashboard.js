@@ -196,7 +196,7 @@ const Guest_Dashboard = () => {
   ];
 
   return (
-    <Box bgGradient={bgGradient} minH="100vh" pt={{ base: 16, md: 20 }} pb={16} mt={10}>
+    <Box bgGradient={bgGradient} minH="100vh" pt={{ base: 10, md: 20 }} pb={16} mt={10}>
       <Container maxW="6xl">
         <SimpleGrid columns={{ base: 1, md: 2 }} spacing={{ base: 5, md: 8 }} alignItems="start">
           {/* Cover with the event name on it */}

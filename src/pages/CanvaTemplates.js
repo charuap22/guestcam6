@@ -198,7 +198,7 @@ const templatesRef = useRef(null);
     <>
       <Flex
         textAlign={"center"}
-        mt={{ base: 28, md: 20 }}
+        mt={{ base: 16, md: 20 }}
         justifyContent={"center"}
         direction={"column"}
         width={"full"}
@@ -232,14 +232,17 @@ const templatesRef = useRef(null);
             dashboard first.
           </Text>
 
-          <SimpleGrid columns={{ base: 2, md: 3, lg: 5 }} spacing={{ base: 3, md: 4 }} mt={8}>
-            {sizes.map((s) => {
+          <SimpleGrid columns={{ base: 2, md: 5 }} spacing={{ base: 3, md: 4 }} mt={8}>
+            {sizes.map((s, i) => {
               const active = type === s.type;
+              // Odd one out on the 2-column phone grid: span the full row.
+              const last = i === sizes.length - 1;
               return (
                 <Box
                   key={s.type}
                   as={Link}
                   to={`/admin/canvatemplates/${s.type}`}
+                  gridColumn={last ? { base: "1 / -1", md: "auto" } : undefined}
                   bg={active ? "#fbf5e4" : "white"}
                   borderWidth="2px"
                   borderColor={active ? "#b8962e" : "gray.100"}

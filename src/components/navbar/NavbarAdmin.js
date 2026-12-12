@@ -30,6 +30,10 @@ export default function AdminNavbar(props) {
     "rgba(244,247,254,0.88)",
     "rgba(11,20,55,0.88)"
   );
+  const solidBg = useColorModeValue(
+    "rgba(244,247,254,0.97)",
+    "rgba(11,20,55,0.97)"
+  );
 
   /* ---------------- Brand text (route-based only) ---------------- */
   const brandText = useMemo(() => {
@@ -59,24 +63,25 @@ export default function AdminNavbar(props) {
   return (
     <Box
       position="fixed"
-      top={{ base: "12px", md: "16px", lg: "20px" }}
-      left={{ base: "50%", md: "30px" }}
-      right={{ base: "auto", md: "30px" }}
-      transform={{ base: "translateX(-50%)", md: "none" }}
-      w={{ base: "auto", md: "calc(100% - 60px)" }}
-      maxW={{ base: "560px", md: "none" }}
+      // Phones/small tablets: a full-width bar with a solid background, so
+      // headings scroll cleanly underneath instead of looking cut off
+      // around a narrow floating box. Wider screens keep the floating bar.
+      top={{ base: 0, md: "16px", lg: "20px" }}
+      left={{ base: 0, md: "30px" }}
+      right={{ base: 0, md: "30px" }}
+      w={{ base: "100%", md: "calc(100% - 60px)" }}
       minH="75px"
       display="flex"
       alignItems="center"
       justifyContent="center"
-      bg={scrolled ? scrolledBg : restingBg}
+      bg={{ base: solidBg, md: scrolled ? scrolledBg : restingBg }}
       backdropFilter={scrolled ? "blur(14px)" : "none"}
       boxShadow={scrolled ? "0 6px 24px rgba(15,23,42,0.08)" : "none"}
       transition="background-color 0.2s, box-shadow 0.2s"
-      borderRadius="16px"
-      borderWidth="1.5px"
+      borderRadius={{ base: "0 0 20px 20px", md: "16px" }}
+      borderWidth={{ base: 0, md: "1.5px" }}
       borderColor="transparent"
-      p={{ base: "10px 14px", md: "8px" }}
+      p={{ base: "12px 14px 12px", md: "8px" }}
       zIndex="overlay"
     >
       <Flex
@@ -84,7 +89,7 @@ export default function AdminNavbar(props) {
         flexDirection={{ base: "column", md: "row" }}
         alignItems="center"
         justify={{ base: "center", md: "space-between" }}
-        gap={{ base: 4, md: 0 }}
+        gap={{ base: "8px", md: 0 }}
       >
         {/* ---------- Brand ---------- */}
         <Box
@@ -94,7 +99,9 @@ export default function AdminNavbar(props) {
           <Link
             color={mainText}
             fontWeight="bold"
-            fontSize="34px"
+            fontSize={{ base: "26px", md: "28px", lg: "34px" }}
+            lineHeight="1.2"
+            whiteSpace="nowrap"
             _hover={{ color: mainText, textDecoration: "none" }}
           >
             {brandText}
