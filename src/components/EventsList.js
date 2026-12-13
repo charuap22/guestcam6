@@ -57,7 +57,8 @@ export default function EventsList({ containerMaxW = "420px" }) {
   const handleDelete = async (eventId) => {
     const confirmDelete = await confirmDialog({
       title: "Delete this event?",
-      message: "This can't be undone.",
+      message:
+        "Its QR code and guest link will stop working, and its photos, videos and guestbook will be removed. This can't be undone.\n\nDeleting doesn't free up a place in your package: it still counts towards your events.",
       confirmText: "Delete event",
       danger: true,
     });

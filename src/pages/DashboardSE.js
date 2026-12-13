@@ -746,6 +746,10 @@ return (
           Its QR code and guest link will stop working, and you won't be able
           to open its photos, videos or guestbook any more. Download anything
           you want to keep first. This can't be undone.
+          <br />
+          <br />
+          Deleting doesn't free up a place in your package: it still counts
+          towards your events.
         </AlertDialogBody>
         <AlertDialogFooter>
           <Button ref={deleteCancelRef} onClick={() => setIsDeleteOpen(false)}>
