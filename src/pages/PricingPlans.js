@@ -37,6 +37,7 @@ import { usePlan } from "../context/PlanContext";
 import { loadStripe } from "@stripe/stripe-js";
 import firebase from "firebase/app";
 import "firebase/firestore";
+import { alertDialog } from "../components/ConfirmHost";
 
 const stripePromise = loadStripe(
   "pk_test_51ON2hWSEvkmhv8YortybVWKWOmHB2FrAYv63805VFuJ2WvknLw47fyynmJKNqLUKld7aEKoPfrdkzSnjDnO082LX00K4JmPKzf"
@@ -132,7 +133,11 @@ const PricingPlans = ({ plans }) => {
       sessionRef.onSnapshot((snap) => {
         const { error, url } = snap.data();
         if (error) {
-          alert(`An error occurred: ${error.message}`);
+          alertDialog({
+            title: "Something went wrong",
+            message: "Please try again. If it keeps happening, contact info@guestpov.ca.",
+          });
+          console.error(error);
         }
         if (url) {
           window.location.assign(url);

@@ -78,6 +78,7 @@ import {
   downloadUrlsAsZip,
   downloadFolderAsZip,
 } from "../utils/downloads";
+import { confirmDialog, alertDialog } from "../components/ConfirmHost";
 const primaryBg = "#EBD9A6";
 const primaryHover = "#D1B7A1";
 const primaryText = "#3A2F2A";
@@ -598,13 +599,18 @@ const tileShadow = "sm";
   }, [user, eventDoc]);
 
   const handleDelete = async (img) => {
-    if (!window.confirm("Delete this photo? This action cannot be undone."))
-      return;
+    const ok = await confirmDialog({
+      title: "Delete this photo?",
+      message: "This can't be undone.",
+      confirmText: "Delete",
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await deleteDocument(img.id);
     } catch (err) {
       console.error("Delete failed:", err);
-      alert("Delete failed: " + (err.message || err));
+      alertDialog({ title: "Couldn't delete the photo", message: "Please try again." });
     }
   };
 
@@ -639,7 +645,7 @@ const tileShadow = "sm";
   };
 
   const downloadSelected = () => {
-    if (selected.size === 0) return alert("No images selected");
+    if (selected.size === 0) return;
     for (const id of selected) {
       const img = (images || []).find((i) => i.id === id);
       if (img) downloadImage(img.url, img.filename || img.id);
@@ -648,26 +654,51 @@ const tileShadow = "sm";
   };
 
   const deleteSelected = async () => {
-    if (selected.size === 0) return alert("No images selected");
-    for (const id of Array.from(selected)) {
-      const img = (images || []).find((i) => i.id === id);
-      if (!img) continue;
-      if (!canUserDeleteImage(user, img, isAdmin)) {
-        alert("You can only delete your own uploads");
-        continue;
-      }
+    if (selected.size === 0) return;
+    const picked = Array.from(selected)
+      .map((id) => (images || []).find((i) => i.id === id))
+      .filter(Boolean);
+    const mine = picked.filter((img) => canUserDeleteImage(user, img, isAdmin));
+    const notMine = picked.length - mine.length;
+    if (mine.length === 0) {
+      alertDialog({
+        title: "You can only delete your own photos",
+        message: "None of the selected photos were added by you.",
+      });
+      return;
+    }
+    const ok = await confirmDialog({
+      title: `Delete ${mine.length} photo${mine.length === 1 ? "" : "s"}?`,
+      message:
+        "This can't be undone." +
+        (notMine
+          ? `\n\n${notMine} selected photo${notMine === 1 ? " was" : "s were"} added by someone else and will be kept.`
+          : ""),
+      confirmText: "Delete",
+      danger: true,
+    });
+    if (!ok) return;
+    let failed = 0;
+    for (const img of mine) {
       try {
         await deleteDocument(img.id);
       } catch (e) {
+        failed += 1;
         console.error("Batch delete failed:", e);
       }
     }
     clearSelection();
+    if (failed) {
+      alertDialog({
+        title: `${failed} photo${failed === 1 ? "" : "s"} couldn't be deleted`,
+        message: "Please try again.",
+      });
+    }
   };
 
   // Download selected urls as zip
   const downloadSelectedAsZip = async () => {
-    if (selected.size === 0) return alert("No images selected");
+    if (selected.size === 0) return;
     setZipProcessing(true);
     try {
       const imgs = (images || []).filter((i) => selected.has(i.id));
@@ -683,7 +714,7 @@ const tileShadow = "sm";
       setSelectMode(false);
     } catch (err) {
       console.error("downloadSelectedAsZip failed:", err);
-      alert("ZIP download failed: " + (err.message || err));
+      alertDialog({ title: "The download didn't finish", message: "Please try again." });
     } finally {
       setZipProcessing(false);
     }
@@ -691,7 +722,7 @@ const tileShadow = "sm";
 
   const downloadAllAsZip = async () => {
     const imgs = images || [];
-    if (imgs.length === 0) return alert("No images to download");
+    if (imgs.length === 0) return;
     setZipProcessing(true);
     try {
       const items = imgs.map((i) => ({
@@ -706,7 +737,7 @@ const tileShadow = "sm";
       setSelected(new Set());
     } catch (e) {
       console.error(e);
-      alert("ZIP failed: " + (e.message || e));
+      alertDialog({ title: "The download didn't finish", message: "Please try again." });
     } finally {
       setZipProcessing(false);
     }

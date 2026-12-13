@@ -21,6 +21,7 @@ import { useCollection } from "../hooks/useCollection";
 import { useFirestore } from "../hooks/useFirestore";
 import { useAuthContext } from "../hooks/useAuthContext";
 import { useHistory } from "react-router-dom";
+import { confirmDialog } from "./ConfirmHost";
 
 /* small circular indicator */
 export const CircleIcon = (props) => (
@@ -54,9 +55,12 @@ export default function EventsList({ containerMaxW = "420px" }) {
   }
 
   const handleDelete = async (eventId) => {
-    const confirmDelete = window.confirm(
-      "Are you sure you want to delete this event? This action cannot be undone."
-    );
+    const confirmDelete = await confirmDialog({
+      title: "Delete this event?",
+      message: "This can't be undone.",
+      confirmText: "Delete event",
+      danger: true,
+    });
     if (!confirmDelete) return;
 
     try {

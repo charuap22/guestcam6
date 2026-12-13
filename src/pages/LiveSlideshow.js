@@ -34,6 +34,7 @@ import {
   FiMonitor,
 } from "react-icons/fi";
 import { useCollection } from "../hooks/useCollection";
+import { confirmDialog } from "../components/ConfirmHost";
 
 /**
  * LiveSlideshow (React Router v5)
@@ -396,8 +397,8 @@ export default function LiveSlideshow({ kiosk = false, embed = false }) {
                   aria-label="kiosk"
                   icon={<FiMonitor />}
                   size="sm"
-                  onClick={() => {
-                    if (!window.confirm("Open kiosk slideshow in new tab?"))
+                  onClick={async () => {
+                    if (!(await confirmDialog({ title: "Open the kiosk slideshow in a new tab?", confirmText: "Open" })))
                       return;
                     window.open(kioskUrl, "_blank", "noopener,noreferrer");
                   }}

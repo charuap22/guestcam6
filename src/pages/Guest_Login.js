@@ -30,6 +30,7 @@ import {
 import { AddIcon } from "@chakra-ui/icons";
 import background from "../assets/party_slide2.jpeg";
 import { formatDay } from "../utils/eventWindow";
+import { confirmDialog } from "../components/ConfirmHost";
 
 export default function Guest_Login() {
   const [displayName, setDisplayName] = useState("");
@@ -106,18 +107,25 @@ export default function Guest_Login() {
   }, [user, id]);
 
   const hostJoinAsGuest = async () => {
-    const ok = window.confirm(
-      "Join as a guest?\n\nYou'll be signed out of your host account on this browser. Sign in again with your email and password to get back to your dashboard."
-    );
+    const ok = await confirmDialog({
+      title: "Join as a guest?",
+      message:
+        "You'll be signed out of your host account on this browser. Sign in again with your email and password to get back to your dashboard.",
+      confirmText: "Join as a guest",
+    });
     if (!ok) return;
     await logout();
     setReturning(null);
   };
 
   const joinAsSomeoneElse = async () => {
-    const ok = window.confirm(
-      "Join as someone else?\n\nThis phone will leave the current guest account. You won't be able to delete photos, videos or messages added from it."
-    );
+    const ok = await confirmDialog({
+      title: "Join as someone else?",
+      message:
+        "This phone will leave the current guest account. You won't be able to delete photos, videos or messages added from it.",
+      confirmText: "Join as someone else",
+      danger: true,
+    });
     if (!ok) return;
     await logout();
     setReturning(null);

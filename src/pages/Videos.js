@@ -51,6 +51,7 @@ import UniversalUploadModal from "../components/UniversalUploadModal";
 import ImageCardSkeleton from "../components/ImageCardSkeleton";
 import { downloadImage, downloadUrlsAsZip } from "../utils/downloads";
 import { AspectRatio } from "@chakra-ui/react";
+import { confirmDialog, alertDialog } from "../components/ConfirmHost";
 
 /* ---------------- utilities ---------------- */
 
@@ -439,14 +440,22 @@ const videosEmpty = !isPending && videos.length === 0;
   };
 const { addDocument } = useFirestore("videos");
 const handleDelete = async (video) => {
-  if (!canUserDeleteVideo(user, video, isAdmin)) {
-    alert("You can only delete your own videos");
-    return;
+  if (!canUserDeleteVideo(user, video, isAdmin)) return;
+
+  const ok = await confirmDialog({
+    title: "Delete this video?",
+    message: "This can't be undone.",
+    confirmText: "Delete",
+    danger: true,
+  });
+  if (!ok) return;
+
+  try {
+    await deleteDocument(video.id);
+  } catch (e) {
+    console.error("Delete failed:", e);
+    alertDialog({ title: "Couldn't delete the video", message: "Please try again." });
   }
-
-  if (!window.confirm("Delete this video?")) return;
-
-  await deleteDocument(video.id);
 };
 
   // Download window over: the rules no longer serve this event's videos.
@@ -530,18 +539,47 @@ const handleDelete = async (video) => {
                 color="red.600"
                 leftIcon={<FiTrash2 />}
                 onClick={async () => {
-                  for (const id of selected) {
-                    const video = videos.find((v) => v.id === id);
-
-                    if (!canUserDeleteVideo(user, video, isAdmin)) {
-                      alert("You can only delete your own videos");
-                      continue;
-                    }
-
-                    await deleteDocument(id); // ✅ moved INSIDE loop
+                  const picked = Array.from(selected)
+                    .map((id) => videos.find((v) => v.id === id))
+                    .filter(Boolean);
+                  const mine = picked.filter((v) =>
+                    canUserDeleteVideo(user, v, isAdmin)
+                  );
+                  const notMine = picked.length - mine.length;
+                  if (mine.length === 0) {
+                    alertDialog({
+                      title: "You can only delete your own videos",
+                      message: "None of the selected videos were added by you.",
+                    });
+                    return;
                   }
-
+                  const ok = await confirmDialog({
+                    title: `Delete ${mine.length} video${mine.length === 1 ? "" : "s"}?`,
+                    message:
+                      "This can't be undone." +
+                      (notMine
+                        ? `\n\n${notMine} selected video${notMine === 1 ? " was" : "s were"} added by someone else and will be kept.`
+                        : ""),
+                    confirmText: "Delete",
+                    danger: true,
+                  });
+                  if (!ok) return;
+                  let failed = 0;
+                  for (const v of mine) {
+                    try {
+                      await deleteDocument(v.id);
+                    } catch (e) {
+                      failed += 1;
+                      console.error("Batch delete failed:", e);
+                    }
+                  }
                   clearSelection();
+                  if (failed) {
+                    alertDialog({
+                      title: `${failed} video${failed === 1 ? "" : "s"} couldn't be deleted`,
+                      message: "Please try again.",
+                    });
+                  }
                 }}
               >
                 Delete

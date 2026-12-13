@@ -10,6 +10,7 @@ import { PlanProvider } from "./context/PlanContext";
 import { EventProvider } from "./context/EventContext";
 import { UserInfoProvider } from "./context/UserInfoContext";
 import { theme } from "./theme";
+import ConfirmHost from "./components/ConfirmHost";
 
 ReactDOM.render(
   <React.StrictMode>
@@ -19,6 +20,7 @@ ReactDOM.render(
           <EventProvider>
             <UserInfoProvider>
               <App />
+              <ConfirmHost />
             </UserInfoProvider>
           </EventProvider>
         </PlanProvider>

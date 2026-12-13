@@ -39,6 +39,7 @@ import { useEvent } from "../../hooks/useEvent";
 import { useDocument } from "../../hooks/useDocument";
 import { useCollection } from "../../hooks/useCollection";
 import { useUserInfo } from "../../hooks/useUserInfo";
+import { confirmDialog } from "../ConfirmHost";
 
 export default function HeaderLinks(props) {
   const { secondary } = props;
@@ -508,9 +509,13 @@ const [loggingOut, setLoggingOut] = React.useState(false);
                   const joinEventId = joinMatch ? joinMatch[1] : null;
                   if (
                     anonymousGuest &&
-                    !window.confirm(
-                      "Leave this event?\n\nTo come back you'll need to scan the QR code again, and you won't be able to delete photos, videos or messages you've already added."
-                    )
+                    !(await confirmDialog({
+                      title: "Leave this event?",
+                      message:
+                        "To come back you'll need to scan the QR code again, and you won't be able to delete photos, videos or messages you've already added.",
+                      confirmText: "Leave event",
+                      danger: true,
+                    }))
                   ) {
                     return;
                   }
