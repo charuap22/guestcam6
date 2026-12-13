@@ -12,6 +12,7 @@ const {
   adminDeleteMedia,
   adminDeleteUser,
   adminUpdateUser,
+  cleanupDeletedEvent,
   storagePathFromUrl,
 } = require("../admin");
 
@@ -298,5 +299,55 @@ describe("adminDeleteEventContent", () => {
   it("rejects a missing or unknown event", async () => {
     await rejectsWith(adminDeleteEventContent(deps(), "boss", {}), "invalid-argument");
     await rejectsWith(adminDeleteEventContent(deps(), "boss", {eventId: "nope"}), "not-found");
+  });
+});
+
+describe("cleanupDeletedEvent", () => {
+  const BUCKET = "demo-bucket";
+  const cover = (name) =>
+    `https://firebasestorage.googleapis.com/v0/b/${BUCKET}/o/${encodeURIComponent(`featureImages/ann/${name}`)}?alt=media`;
+  let deletedFiles;
+  const cleanupDeps = () => ({
+    ...deps(),
+    bucketName: BUCKET,
+    deleteStorageFile: async (path) => {
+      deletedFiles.push(path);
+    },
+  });
+  beforeEach(() => {
+    deletedFiles = [];
+  });
+
+  it("deletes the event's photos, videos, messages, files and cover image", async () => {
+    await db.doc("events/e1").delete(); // the host deleted it
+    const res = await cleanupDeletedEvent(cleanupDeps(), "e1", {featureImage: cover("a.jpg")});
+    assert.deepEqual(res, {eventId: "e1", mediaDocsDeleted: 3, coverDeleted: true});
+    for (const path of ["gallery/g1", "videos/v1", "guestbook/m1"]) {
+      assert.equal(await get(path), undefined, path);
+    }
+    assert.deepEqual(deletedPrefixes.sort(), [
+      "gallery/e1/", "guestbook/e1/", "previews/e1/", "thumbnails/e1/", "videos/e1/",
+    ]);
+    assert.deepEqual(deletedFiles, ["featureImages/ann/a.jpg"]);
+    // Other events keep their media.
+    assert.ok(await get("gallery/g2"));
+    assert.ok(await get("gallery/keep"));
+  });
+
+  it("keeps a cover image another event still uses, and ignores non-cover URLs", async () => {
+    await db.doc("events/e2").update({featureImage: cover("shared.jpg")});
+    await cleanupDeletedEvent(cleanupDeps(), "e1", {featureImage: cover("shared.jpg")});
+    await cleanupDeletedEvent(cleanupDeps(), "e1", {
+      featureImage: `https://firebasestorage.googleapis.com/v0/b/${BUCKET}/o/gallery%2Fe9%2Fx.jpg?alt=media`,
+    });
+    await cleanupDeletedEvent(cleanupDeps(), "e1", {featureImage: "/static/media/default.jpg"});
+    assert.deepEqual(deletedFiles, []);
+  });
+
+  it("is safe to run twice and rejects a missing id", async () => {
+    await cleanupDeletedEvent(cleanupDeps(), "e1", {});
+    const again = await cleanupDeletedEvent(cleanupDeps(), "e1", {});
+    assert.equal(again.mediaDocsDeleted, 0);
+    await rejectsWith(cleanupDeletedEvent(cleanupDeps(), "", {}), "invalid-argument");
   });
 });

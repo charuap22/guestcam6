@@ -286,6 +286,42 @@ async function adminDeleteEventContent({db, deleteStoragePrefix}, callerUid,
   return {eventId, mediaDocsDeleted};
 }
 
+/**
+ * A host deleted an event (events/{eventId} is gone): delete its photos,
+ * videos and guestbook messages with their files, and its cover image if no
+ * other event uses the same one. Safe to run twice.
+ *
+ * @param {object} deps {db, deleteStoragePrefix(prefix),
+ *     deleteStorageFile(path), bucketName}
+ * @param {string} eventId
+ * @param {object} eventData the deleted event's last data
+ * @return {Promise<object>} {eventId, mediaDocsDeleted, coverDeleted}
+ */
+async function cleanupDeletedEvent(
+    {db, deleteStoragePrefix, deleteStorageFile, bucketName}, eventId,
+    eventData) {
+  const id = cleanUid(eventId);
+  if (!id) throw new AdminError("invalid-argument", "Missing event.");
+  const mediaDocsDeleted =
+    await deleteEventContent(db, deleteStoragePrefix, id);
+
+  let coverDeleted = false;
+  const url = eventData && eventData.featureImage;
+  const coverPath = storagePathFromUrl(url, bucketName);
+  if (coverPath.startsWith("featureImages/")) {
+    const others = await db
+      .collection("events")
+      .where("featureImage", "==", url)
+      .limit(1)
+      .get();
+    if (others.empty) {
+      await deleteStorageFile(coverPath);
+      coverDeleted = true;
+    }
+  }
+  return {eventId: id, mediaDocsDeleted, coverDeleted};
+}
+
 // Fields holding Storage download URLs, per media collection.
 const MEDIA_URL_FIELDS = {
   gallery: ["url"],
@@ -412,6 +448,7 @@ module.exports = {
   storagePathFromUrl,
   adminUpdateUser,
   assertSiteAdmin,
+  cleanupDeletedEvent,
   deleteMediaDoc,
   eventStoragePrefixes,
 };

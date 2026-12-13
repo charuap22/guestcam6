@@ -26,6 +26,7 @@ const {
   adminDeleteUser,
   adminUpdateUser,
   assertSiteAdmin,
+  cleanupDeletedEvent,
 } = require("./admin");
 const {EventError, createEvent, getEventAllowance} = require("./events");
 const {
@@ -415,6 +416,31 @@ exports.adminDeleteEventContent = functions
       return result;
     }),
   );
+
+/**
+ * When an event is deleted (by its host on the website, or by an admin),
+ * delete its photos, videos and guestbook messages with their files, and its
+ * cover image, so nothing is left behind in storage.
+ */
+exports.cleanupDeletedEvent = functions
+  .runWith({timeoutSeconds: 540, memory: "512MB"})
+  .firestore.document("events/{eventId}")
+  .onDelete(async (snap, context) => {
+    const bucket = admin.storage().bucket();
+    const result = await cleanupDeletedEvent(
+      {
+        db: admin.firestore(),
+        bucketName: bucket.name,
+        deleteStoragePrefix: (prefix) =>
+          bucket.deleteFiles({prefix, force: true}),
+        deleteStorageFile: (path) =>
+          bucket.file(path).delete({ignoreNotFound: true}),
+      },
+      context.params.eventId,
+      snap.data() || {},
+    );
+    functions.logger.info("Cleaned up deleted event", result);
+  });
 
 /**
  * Admin panel (Plans → "Sync from Stripe"): re-read every product and price
