@@ -291,7 +291,9 @@ if (!firstEvent) {
     const confirmDelete = async () => {
       setLoadingDelete(true);
       try {
-        await deleteDocument(firstEvent.id);
+        const res = await deleteDocument(firstEvent.id);
+        // useFirestore reports failures as {error}, it doesn't throw.
+        if (res && res.error) throw new Error(res.error);
         setFirstEvent(null);
         changeEvent(null);
 
@@ -301,8 +303,8 @@ if (!firstEvent) {
         });
       } catch (e) {
         toast({
-          title: "Delete failed",
-          description: e.message,
+          title: "Couldn't delete the event",
+          description: "Please try again.",
           status: "error",
         });
       } finally {

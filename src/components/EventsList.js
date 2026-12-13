@@ -64,7 +64,8 @@ export default function EventsList({ containerMaxW = "420px" }) {
     if (!confirmDelete) return;
 
     try {
-      await deleteDocument(eventId);
+      const res = await deleteDocument(eventId);
+      if (res && res.error) throw new Error(res.error);
       toast({
         title: "Event Deleted",
         status: "success",
