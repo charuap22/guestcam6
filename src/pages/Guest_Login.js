@@ -11,7 +11,7 @@ import {
   Stack,
   Heading,
   Text,
-  Container,
+  Spinner,
   Input,
   Button,
   Avatar,
@@ -26,6 +26,7 @@ import {
 } from "@chakra-ui/react";
 import { AddIcon } from "@chakra-ui/icons";
 import background from "../assets/party_slide2.jpeg";
+import { formatDay } from "../utils/eventWindow";
 
 export default function Guest_Login() {
   const [displayName, setDisplayName] = useState("");
@@ -67,7 +68,12 @@ export default function Guest_Login() {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    signup(displayName, thumbnail, id);
+    const name = displayName.trim();
+    if (!name) {
+      setDisplayName("");
+      return;
+    }
+    signup(name, thumbnail, id);
   };
 
   const hiddenFileInput = useRef(null);
@@ -98,29 +104,63 @@ export default function Guest_Login() {
     }
   };
 
+  // Wrong, mistyped or deleted event link: explain it in plain words.
   if (fetchError) {
     return (
-      <Container centerContent py={20}>
-        <Alert status="error">
-          <AlertIcon />
-          {fetchError}
-        </Alert>
-      </Container>
+      <Flex minH="100vh" align="center" justify="center" bg={pageBg} p={6}>
+        <Box
+          w="full"
+          maxW="sm"
+          bg={cardBg}
+          borderRadius="2xl"
+          boxShadow="xl"
+          p={8}
+          textAlign="center"
+        >
+          <Heading as="h2" fontSize="xl" color={textGold} mb={3}>
+            We couldn't find this event
+          </Heading>
+          <Text as="span" m={0} display="block" fontSize="sm" color="gray.600">
+            The link may be mistyped, or the event may have ended. Scan the QR
+            code again, or ask the host for the link.
+          </Text>
+          <Button as="a" href="/" mt={6} size="sm" variant="outline">
+            Go to GuestPOV
+          </Button>
+        </Box>
+      </Flex>
     );
   }
 
   if (!document) {
     return (
-      <Container centerContent py={20}>
-        <Text>Loading...</Text>
-      </Container>
+      <Flex minH="100vh" align="center" justify="center" bg={pageBg}>
+        <Spinner color={textGold} thickness="3px" size="lg" />
+      </Flex>
     );
   }
 
+  const eventDay = document.dateOfEvent ? formatDay(document.dateOfEvent) : null;
+
   return (
-    <Stack minH="100vh" direction={{ base: "column", md: "row" }} bg={pageBg}>
-      {/* LEFT SIDE: FORM */}
-      <Flex p={{ base: 4, md: 8 }} flex={1} align="center" justify="center">
+    <Stack
+      minH="100vh"
+      direction={{ base: "column-reverse", md: "row" }}
+      spacing={0}
+      bg={pageBg}
+    >
+      {/* LEFT SIDE: FORM (below the picture on phones, overlapping it) */}
+      <Flex
+        px={{ base: 4, md: 8 }}
+        pt={{ base: 0, md: 8 }}
+        pb={{ base: 10, md: 8 }}
+        mt={{ base: -10, md: 0 }}
+        position="relative"
+        zIndex={1}
+        flex={{ base: "1 0 auto", md: 1 }}
+        align={{ base: "flex-start", md: "center" }}
+        justify="center"
+      >
         <Box
           w="full"
           maxW="md"
@@ -159,9 +199,9 @@ export default function Guest_Login() {
                 </Alert>
               )}
               {error && (
-                <Alert status="error">
+                <Alert status="error" borderRadius="lg" fontSize="sm">
                   <AlertIcon />
-                  {error}
+                  Couldn't join just now. Check your connection and try again.
                 </Alert>
               )}
 
@@ -178,6 +218,8 @@ export default function Guest_Login() {
                 <Box>
                   <Avatar
                     size="xl"
+                    cursor="pointer"
+                    onClick={handleClick}
                     src={avatarImg || undefined}
                     name={displayName || "Guest"}
                     border="4px solid"
@@ -191,7 +233,10 @@ export default function Guest_Login() {
                       icon={<AddIcon />}
                       size="sm"
                       rounded="full"
-                      onClick={handleClick}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleClick();
+                      }}
                       bg={textGold}
                       color="black"
                       _hover={{ transform: "translateY(-2px)" }}
@@ -207,7 +252,7 @@ export default function Guest_Login() {
                   />
 
                   <Text fontSize="xs" color="gray.500" mt={2}>
-                    Upload a photo (max 2 MB)
+                    Add a profile photo (optional)
                   </Text>
                 </Box>
 
@@ -219,10 +264,12 @@ export default function Guest_Login() {
                       color="gray.600"
                       textAlign={{ base: "center", md: "left" }}
                     >
-                      Display Name
+                      Your name
                     </FormLabel>
                     <Input
                       value={displayName}
+                      maxLength={40}
+                      autoComplete="name"
                       onChange={(e) => setDisplayName(e.target.value)}
                       placeholder="Your name"
                       bg={inputBg}
@@ -275,14 +322,14 @@ export default function Guest_Login() {
                 }}
                 _active={{ transform: "scale(0.99)" }}
                 isLoading={isPending}
-                loadingText="Loading..."
+                loadingText="Joining…"
               >
-                {!isPending ? "Continue →" : "Loading..."}
+                Join the event →
               </Button>
 
               <Box textAlign="center">
-                <Text fontSize="xs" color="gray.400">
-                  By continuing you accept the event terms.
+                <Text as="span" m={0} fontSize="xs" color="gray.400">
+                  No account or password needed.
                 </Text>
               </Box>
             </VStack>
@@ -292,9 +339,10 @@ export default function Guest_Login() {
 
       {/* RIGHT SIDE: IMAGE */}
       <Flex
-        flex={1}
+        flex={{ base: "0 0 auto", md: 1 }}
         position="relative"
-        minH={{ base: "40vh", md: "auto" }}
+        minH={{ base: "230px", md: "auto" }}
+        pb={{ base: 8, md: 0 }}
         backgroundImage={`linear-gradient(to bottom, rgba(0,0,0,0.35), rgba(0,0,0,0.55)), url(${
           document.featureImage || background
         })`}
@@ -305,15 +353,15 @@ export default function Guest_Login() {
         justify="center"
       >
         <Box textAlign="center" p={6} color="white">
-          {document.eventDate && (
-            <Text fontWeight="semibold" mb={2}>
-              {document.eventDate}
+          {eventDay && (
+            <Text as="span" m={0} display="block" fontWeight="semibold" mb={2}>
+              {eventDay}
             </Text>
           )}
           <Heading fontSize={{ base: "xl", md: "2xl" }} color={textGold}>
             You're invited
           </Heading>
-          <Text mt={2} color="gray.200" maxW="lg" mx="auto">
+          <Text as="span" display="block" m={0} mt={2} color="gray.200" maxW="lg" mx="auto">
             Join us for a celebration — share moments, photos and memories.
           </Text>
         </Box>
