@@ -94,6 +94,7 @@ const Viewer = ({
   currentUser,
   isAdmin,
   onDelete,
+  hostId, // event host's uid, to label the host's videos
 }) => {
   const [index, setIndex] = useState(startIndex);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -263,8 +264,12 @@ const Viewer = ({
           >
             <Text color="white" fontWeight="600">
               {/* Same wording as the photo viewer */}
-              {isAdmin && currentUser && current.createdBy === currentUser.uid
-                ? "You (Host)"
+              {currentUser && current.createdBy === currentUser.uid
+                ? isAdmin
+                  ? "You (Host)"
+                  : "You"
+                : hostId && current.createdBy === hostId
+                ? "Host"
                 : current.uploaderName || "Guest"}
             </Text>
             <Text color="whiteAlpha.700" fontSize="xs">
@@ -609,6 +614,9 @@ const handleDelete = async (video) => {
                     <Box
                       position="absolute"
                       inset={0}
+                      // Dark under the thumbnail too, so the tile isn't blank
+                      // white while the thumbnail image is still loading.
+                      bgColor="gray.800"
                       bgImage={v.thumbUrl ? `url(${v.thumbUrl})` : "none"}
                       // No thumbnail (not made yet / failed): still look like a video
                       bgGradient={v.thumbUrl ? undefined : "linear(to-br, gray.700, gray.900)"}
@@ -770,6 +778,7 @@ const handleDelete = async (video) => {
         currentUser={user}
         isAdmin={isAdmin}
         onDelete={handleDelete}
+        hostId={demo.adminId}
       />
     </Box>
   );

@@ -127,6 +127,7 @@ const Viewer = ({
   currentUser,          // 🔹 for delete permission
   isAdmin,              // 🔹 owner/host flag
   onDelete,             // 🔹 delete handler from Gallery
+  hostId,               // 🔹 event host's uid, to label the host's photos
 }) => {
   /* ---------------- STATE ---------------- */
   const [index, setIndex] = useState(startIndex);
@@ -302,9 +303,14 @@ const prev = () => {
 const getUploaderLabel = (img) => {
   if (!img) return "Guest";
 
-  // Owner uploaded (viewer user is owner)
-  if (isAdmin && img.createdBy === currentUser?.uid) {
-    return "You (Host)";
+  // Your own photo
+  if (currentUser && img.createdBy === currentUser.uid) {
+    return isAdmin ? "You (Host)" : "You";
+  }
+
+  // The host's photo, seen by a guest
+  if (hostId && img.createdBy === hostId) {
+    return "Host";
   }
 
   // Named user
@@ -1081,6 +1087,7 @@ if (!eventLoading && !eventDoc) {
         currentUser={user}
         isAdmin={isAdmin}
         onDelete={handleDelete}
+        hostId={demo.adminId}
       />
 
       {allowUpload && (
