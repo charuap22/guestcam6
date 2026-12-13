@@ -734,8 +734,8 @@ return (
       leastDestructiveRef={deleteCancelRef}
       onClose={() => setIsDeleteOpen(false)}
     >
-      <AlertDialogOverlay />
-      <AlertDialogContent>
+      <AlertDialogOverlay bg="blackAlpha.600" />
+      <AlertDialogContent bg="white" mx={4} borderRadius="2xl">
         <AlertDialogHeader>Delete event?</AlertDialogHeader>
         <AlertDialogBody>This action cannot be undone.</AlertDialogBody>
         <AlertDialogFooter>
@@ -760,11 +760,13 @@ return (
       leastDestructiveRef={testConfirmRef}
       onClose={() => setIsTestConfirmOpen(false)}
     >
-      <AlertDialogOverlay />
-      <AlertDialogContent>
+      <AlertDialogOverlay bg="blackAlpha.600" />
+      <AlertDialogContent bg="white" mx={4} borderRadius="2xl">
         <AlertDialogHeader>Open Guest Link?</AlertDialogHeader>
         <AlertDialogBody>
-          You will go to guest login and be logged out as admin.
+          You'll see the page your guests see, and you'll be signed out of
+          your host account on this browser. Sign in again with your email
+          and password to come back to your dashboard.
         </AlertDialogBody>
         <AlertDialogFooter>
           <Button onClick={() => setIsTestConfirmOpen(false)}>Cancel</Button>
@@ -773,7 +775,9 @@ return (
             ml={3}
             onClick={() => {
               setIsTestConfirmOpen(false);
-              window.location.href = `/guest_login/${firstEvent.id}`;
+              // ?asGuest=1: the host already agreed to be signed out here,
+              // so the join page goes straight to the guest form.
+              window.location.href = `/guest_login/${firstEvent.id}?asGuest=1`;
             }}
           >
             Continue

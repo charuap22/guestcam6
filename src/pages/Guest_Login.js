@@ -70,6 +70,15 @@ export default function Guest_Login() {
       return;
     }
     if (!user.isAnonymous) {
+      // Host came from the dashboard's "Test guest link" and already agreed
+      // to be signed out: do that and show the guest form.
+      if (new URLSearchParams(window.location.search).get("asGuest") === "1") {
+        setReturning(undefined);
+        logout().then(() => {
+          window.history.replaceState(null, "", window.location.pathname);
+        });
+        return;
+      }
       setReturning({ host: true });
       return;
     }
@@ -93,7 +102,17 @@ export default function Guest_Login() {
     return () => {
       alive = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, id]);
+
+  const hostJoinAsGuest = async () => {
+    const ok = window.confirm(
+      "Join as a guest?\n\nYou'll be signed out of your host account on this browser. Sign in again with your email and password to get back to your dashboard."
+    );
+    if (!ok) return;
+    await logout();
+    setReturning(null);
+  };
 
   const joinAsSomeoneElse = async () => {
     const ok = window.confirm(
@@ -239,6 +258,17 @@ export default function Guest_Login() {
                 onClick={() => history.push("/admin/dashboard")}
               >
                 Go to your dashboard
+              </Button>
+              <Button
+                mt={3}
+                size="sm"
+                variant="link"
+                color="gray.500"
+                fontWeight="500"
+                isLoading={leaving}
+                onClick={hostJoinAsGuest}
+              >
+                Join as a guest anyway
               </Button>
             </>
           ) : (
