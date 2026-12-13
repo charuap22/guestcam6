@@ -1,5 +1,8 @@
 import React, { useState, useRef, useEffect } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useHistory } from "react-router-dom";
+import { useAuthContext } from "../hooks/useAuthContext";
+import { useLogout } from "../hooks/useLogout";
+import { projectFirestore } from "../firebase/config";
 import { useDocument } from "../hooks/useDocument";
 import { useSignup_Guest } from "../hooks/useSignup_Guest";
 import { useEvent } from "../hooks/useEvent";
@@ -51,6 +54,55 @@ export default function Guest_Login() {
   useEffect(() => {
     changeEvent(id);
   }, [id, changeEvent]);
+
+  // Someone already signed in on this phone?
+  //  - a guest of this event  -> "Welcome back" (keeps their guest account)
+  //  - the host's own account -> don't let joining swap them out of it
+  const { user } = useAuthContext();
+  const { logout, isPending: leaving } = useLogout();
+  const history = useHistory();
+  const [returning, setReturning] = useState(undefined); // undefined = checking
+
+  useEffect(() => {
+    let alive = true;
+    if (!user) {
+      setReturning(null);
+      return;
+    }
+    if (!user.isAnonymous) {
+      setReturning({ host: true });
+      return;
+    }
+    projectFirestore
+      .collection("guests")
+      .doc(user.uid)
+      .get()
+      .then((snap) => {
+        if (!alive) return;
+        const g = snap.exists ? snap.data() : null;
+        setReturning(
+          g && g.eventId === id
+            ? {
+                displayName: g.displayName || user.displayName || "Guest",
+                photoURL: g.photoURL || user.photoURL || "",
+              }
+            : null
+        );
+      })
+      .catch(() => alive && setReturning(null));
+    return () => {
+      alive = false;
+    };
+  }, [user, id]);
+
+  const joinAsSomeoneElse = async () => {
+    const ok = window.confirm(
+      "Join as someone else?\n\nThis phone will leave the current guest account. You won't be able to delete photos, videos or messages added from it."
+    );
+    if (!ok) return;
+    await logout();
+    setReturning(null);
+  };
 
   const resizeFile = (file) =>
     new Promise((resolve) => {
@@ -132,7 +184,7 @@ export default function Guest_Login() {
     );
   }
 
-  if (!document) {
+  if (!document || returning === undefined) {
     return (
       <Flex minH="100vh" align="center" justify="center" bg={pageBg}>
         <Spinner color={textGold} thickness="3px" size="lg" />
@@ -141,6 +193,101 @@ export default function Guest_Login() {
   }
 
   const eventDay = document.dateOfEvent ? formatDay(document.dateOfEvent) : null;
+
+  if (returning) {
+    return (
+      <Flex
+        minH="100vh"
+        align="center"
+        justify="center"
+        p={5}
+        bg="#1a1626"
+        backgroundImage={`linear-gradient(to bottom, rgba(0,0,0,0.45), rgba(0,0,0,0.7)), url(${
+          document.featureImage || background
+        })`}
+        backgroundSize="cover"
+        backgroundPosition="center"
+      >
+        <Box
+          w="full"
+          maxW="sm"
+          bg={cardBg}
+          borderRadius="2xl"
+          boxShadow="xl"
+          p={8}
+          textAlign="center"
+        >
+          <Text as="span" m={0} display="block" fontSize="sm" color="gray.500">
+            {document.eventName}
+          </Text>
+
+          {returning.host ? (
+            <>
+              <Heading as="h2" fontSize="xl" color={textGold} mt={2} mb={3}>
+                You're signed in as a host
+              </Heading>
+              <Text as="span" m={0} display="block" fontSize="sm" color="gray.600">
+                This is the page your guests see when they scan the QR code.
+                To try it as a guest, open the link in a private window or on
+                another phone.
+              </Text>
+              <Button
+                mt={6}
+                w="full"
+                bg="#EBD9A6"
+                _hover={{ bg: "#e2cb8a" }}
+                onClick={() => history.push("/admin/dashboard")}
+              >
+                Go to your dashboard
+              </Button>
+            </>
+          ) : (
+            <>
+              <Avatar
+                size="xl"
+                mt={5}
+                name={returning.displayName}
+                src={returning.photoURL || undefined}
+                border="4px solid #D1B7A1"
+                bg="#FAEDE7"
+                color="#3A2F2A"
+              />
+              <Heading as="h2" fontSize="xl" color={textGold} mt={4}>
+                Welcome back, {returning.displayName}
+              </Heading>
+              <Text as="span" m={0} mt={2} display="block" fontSize="sm" color="gray.600">
+                You've already joined this event on this phone.
+              </Text>
+              <Button
+                mt={6}
+                w="full"
+                py={5}
+                color="white"
+                borderRadius="xl"
+                bgGradient="linear(to-r, #0b0b0b, #1f1f1f)"
+                border="1px solid rgba(212,175,55,0.5)"
+                _hover={{ boxShadow: "0 10px 30px rgba(212,175,55,0.16)" }}
+                onClick={() => history.push(`/admin/guest-dashboard/${id}`)}
+              >
+                Continue to the event →
+              </Button>
+              <Button
+                mt={3}
+                size="sm"
+                variant="link"
+                color="gray.500"
+                fontWeight="500"
+                isLoading={leaving}
+                onClick={joinAsSomeoneElse}
+              >
+                Not you? Join as someone else
+              </Button>
+            </>
+          )}
+        </Box>
+      </Flex>
+    );
+  }
 
   return (
     <Stack
