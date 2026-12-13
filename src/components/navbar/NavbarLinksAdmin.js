@@ -486,7 +486,10 @@ const [loggingOut, setLoggingOut] = React.useState(false);
                 fontWeight="700"
                 color={textColor}
               >
-                👋 Hey, {user?.displayName || "Guest"}
+                <Box as="span" mr="6px" aria-hidden="true">
+                  👋
+                </Box>
+                Hey, {user?.displayName || "Guest"}
               </Text>
             </Flex>
 
@@ -495,19 +498,43 @@ const [loggingOut, setLoggingOut] = React.useState(false);
                 _hover={{ bg: "none", color: "red.500" }}
                 isDisabled={isPending || loggingOut}
                 onClick={async () => {
+                  // Guests have no password: once they leave, this guest
+                  // account is gone. Warn first, and send them back to the
+                  // event's join page rather than the host sign-in page.
+                  const anonymousGuest = !!user?.isAnonymous;
+                  const joinMatch = window.location.pathname.match(
+                    /\/admin\/(?:guest-dashboard|gallery\/guest|videos\/guest|guestbook\/guest)\/([^/]+)/
+                  );
+                  const joinEventId = joinMatch ? joinMatch[1] : null;
+                  if (
+                    anonymousGuest &&
+                    !window.confirm(
+                      "Leave this event?\n\nTo come back you'll need to scan the QR code again, and you won't be able to delete photos, videos or messages you've already added."
+                    )
+                  ) {
+                    return;
+                  }
                   try {
                     setLoggingOut(true);
 
                     await logout();
 
                     toast({
-                      title: "Signed out",
-                      description: "You have been logged out safely.",
+                      title: anonymousGuest ? "You've left the event" : "Signed out",
+                      description: anonymousGuest
+                        ? "Scan the QR code to join again."
+                        : "You have been logged out safely.",
                       status: "success",
                       duration: 2000,
                     });
 
-                    history.replace("/login");
+                    history.replace(
+                      anonymousGuest && joinEventId
+                        ? `/Guest_Login/${joinEventId}`
+                        : anonymousGuest
+                        ? "/"
+                        : "/login"
+                    );
                   } catch (err) {
                     setLoggingOut(false);
                     toast({
@@ -520,7 +547,11 @@ const [loggingOut, setLoggingOut] = React.useState(false);
               >
                 <Icon as={FiLogOut} mr={2} flexShrink={0} />
                 <Text as="span" m={0} fontSize="sm" lineHeight="1">
-                  {loggingOut ? "Signing out…" : "Log out"}
+                  {loggingOut
+                    ? "Signing out…"
+                    : user?.isAnonymous
+                    ? "Leave event"
+                    : "Log out"}
                 </Text>
               </MenuItem>
             </Flex>
