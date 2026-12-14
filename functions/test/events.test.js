@@ -130,26 +130,30 @@ describe("createEvent", () => {
     assert.equal((await get("users/finn")).eventId, first.eventId);
   });
 
-  it("archiving or deleting an event doesn't free a slot; upgrading does", async () => {
+  it("deleting or archiving an event frees its place", async () => {
     const first = await createEvent(db, "lena", form("lena"), NOW);
-    await db.doc(`events/${first.eventId}`).update({deleted: true});
     await rejectsWith(createEvent(db, "lena", form("lena"), NOW), "resource-exhausted");
-    await db.doc(`events/${first.eventId}`).delete(); // even fully deleted
-    await rejectsWith(createEvent(db, "lena", form("lena"), NOW), "resource-exhausted");
-    assert.equal((await get("users/lena")).eventsCreated, 1);
-    await db.doc("users/lena").update({planId: "flex"});
-    const next = await createEvent(db, "lena", form("lena"), NOW);
-    assert.equal(next.used, 2);
-    assert.equal(next.allowed, 3);
-    // The archived first event is gone, so this one becomes the Main Gallery.
-    assert.equal(next.isMainGallery, true);
+    await db.doc(`events/${first.eventId}`).delete();
+    const second = await createEvent(db, "lena", form("lena"), NOW);
+    assert.equal(second.used, 1);
+    // The first event is gone, so this one becomes the Main Gallery.
+    assert.equal(second.isMainGallery, true);
+    await db.doc(`events/${second.eventId}`).update({deleted: true}); // archived
+    const third = await createEvent(db, "lena", form("lena"), NOW);
+    assert.equal(third.used, 1);
+    // The counter still records every event ever created.
+    assert.equal((await get("users/lena")).eventsCreated, 3);
   });
 
-  it("existing customers without the counter are counted from their events", async () => {
+  it("only current events count, whatever the old counter says", async () => {
     await db.doc("events/old1").set({adminId: "finn", eventName: "Old 1"});
     await db.doc("events/old2").set({adminId: "finn", eventName: "Old 2", deleted: true});
+    await db.doc("users/finn").update({eventsCreated: 5});
     const res = await createEvent(db, "finn", form("finn"), NOW);
-    assert.equal(res.used, 3);
+    assert.equal(res.used, 2);
+    assert.equal(res.isMainGallery, false);
+    assert.equal((await get("users/finn")).eventsCreated, 6);
+    await createEvent(db, "finn", form("finn"), NOW);
     await rejectsWith(createEvent(db, "finn", form("finn"), NOW), "resource-exhausted");
   });
 

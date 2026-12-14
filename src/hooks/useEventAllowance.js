@@ -6,9 +6,9 @@ import { projectFirestore } from "../firebase/config";
 // many they have, read straight from Firestore so it's ready as soon as the
 // page loads (no Cloud Function start-up wait). Same rule as
 // functions/events.js: allowed = 1 + products/{planId}.metadata.albums
-// (0 when unset). Every event ever created counts, archived or deleted ones
-// too (users/{uid}.eventsCreated), so deleting doesn't free a slot. The
-// createEvent function enforces the limit when an event is created.
+// (0 when unset). Only current events count (not deleted or archived ones),
+// so deleting an event frees its place. The createEvent function enforces
+// the limit when an event is created.
 //
 // Returns null while loading.
 export function useEventAllowance(uid) {
@@ -74,7 +74,7 @@ export function useEventAllowance(uid) {
     ? 1 + (Number.isFinite(albums) && albums >= 0 ? Math.floor(albums) : 0)
     : 0;
   const live = events.filter((e) => e.deleted !== true);
-  const used = Math.max(events.length, Number(userDoc && userDoc.eventsCreated) || 0);
+  const used = live.length;
 
   return {
     planId: product ? planId : null,

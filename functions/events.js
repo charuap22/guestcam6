@@ -6,10 +6,10 @@
  * (products/{planId}.metadata.albums; Lite 0, Flex 2, Max 5). Without a valid
  * `albums` value a plan allows 1 event, which was the old rule.
  *
- * Every event the customer has ever created counts, including ones they
- * archived or deleted (users/{uid}.eventsCreated, a server-only counter), so
- * deleting an event and creating a new one can't get around the limit.
- * Upgrading raises the limit.
+ * Only the customer's current events count: deleting (or archiving) one
+ * frees its place for a new event. Upgrading raises the limit.
+ * users/{uid}.eventsCreated still records how many were ever created, for
+ * reference only.
  *
  * Events are created only here (the Firestore rules refuse client creates),
  * so the limit can't be bypassed from the browser.
@@ -63,12 +63,12 @@ async function readAllowance(get, db, uid) {
     get(db.collection("events").where("adminId", "==", uid)),
   ]);
   const user = userSnap.exists ? userSnap.data() : null;
-  // Events that still exist (archived ones included) and the server-kept
-  // counter of all events ever created; the bigger one is what's been used.
+  // Every event ever created (server-kept counter), for the record only.
   const created = Math.max(
     eventsSnap.size,
     Number(user && user.eventsCreated) || 0,
   );
+  // Current events (not deleted or archived): these use up the package.
   const events = eventsSnap.docs
     .filter((d) => d.get("deleted") !== true)
     .map((d) => ({
@@ -87,7 +87,8 @@ async function readAllowance(get, db, uid) {
     planId: product ? planId : null,
     planName: product ? product.name || user.planName || "" : null,
     allowed: product ? 1 + albumsAllowed(product) : 0,
-    used: created,
+    used: events.length,
+    created,
     events,
     user,
     product,
@@ -234,8 +235,10 @@ async function createEvent(db, uid, data, now) {
     // Writing the user doc makes concurrent creates for the same customer
     // conflict, so two tabs can't both use the last slot.
     tx.update(userRef, {
-      eventsCreated: a.used + 1,
-      eventId: a.user.eventId || eventRef.id,
+      eventsCreated: a.created + 1,
+      // users.eventId points at the Main Gallery (a new one if the old one
+      // was deleted).
+      eventId: isMainGallery ? eventRef.id : a.user.eventId || eventRef.id,
       lastEventCreatedAt: now,
     });
     return {

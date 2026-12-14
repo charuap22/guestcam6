@@ -748,8 +748,8 @@ return (
           you want to keep first. This can't be undone.
           <br />
           <br />
-          Deleting doesn't free up a place in your package: it still counts
-          towards your events.
+          Deleting frees up its place in your package, so you can create
+          another event.
         </AlertDialogBody>
         <AlertDialogFooter>
           <Button ref={deleteCancelRef} onClick={() => setIsDeleteOpen(false)}>
