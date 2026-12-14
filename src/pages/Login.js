@@ -171,13 +171,12 @@ const handleSubmit = async (e) => {
     }
   };
 
-  const avatars = [
-    { name: "Ryan Florence", url: "https://bit.ly/ryan-florence" },
-    { name: "Segun Adebayo", url: "https://bit.ly/sage-adebayo" },
-    { name: "Kent Dodds", url: "https://bit.ly/kent-c-dodds" },
-    { name: "Prosper Otemuyiwa", url: "https://bit.ly/prosper-baba" },
-    { name: "Christian Nwamba", url: "https://bit.ly/code-beast" },
-  ];
+  // Guests' faces from the site's own event photos (public/images/avatars),
+  // so they always load.
+  const avatars = [1, 2, 3, 4, 5].map((n) => ({
+    name: `Guest ${n}`,
+    url: `/images/avatars/person-${n}.jpg`,
+  }));
 const getAuthErrorMessage = (err) => {
   const code = err?.code || err?.message || "";
 
