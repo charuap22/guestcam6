@@ -22,15 +22,13 @@ import {
   SimpleGrid,
   HStack,
   Textarea,
-  Avatar,
-  AvatarBadge,
   Switch,
   Alert,
   AlertIcon,
   Divider,
   useToast,
 } from "@chakra-ui/react";
-import { IoAddCircleOutline } from "react-icons/io5";
+import { FiImage } from "react-icons/fi";
 
 import GetPackageInfo from "../components/GetPackageInfo";
 //import { v4 as uuidv4 } from "uuid";
@@ -221,15 +219,15 @@ const CreateEvent = () => {
   };
 
   return (
-    <Flex direction="column" align="center" minH="100vh" p={6} mt={20}>
-      <Box rounded="lg" bg="white" boxShadow="lg" p={8} width="full">
+    <Flex direction="column" align="center" minH="100vh" p={{ base: 3, md: 6 }} mt={{ base: 12, md: 20 }}>
+      <Box rounded="lg" bg="white" boxShadow="lg" p={{ base: 5, md: 8 }} width="full">
         <Stack spacing={0}>
           <Heading fontSize={"xl"} mb={2} pb={0}>
             Create Event
           </Heading>
           <hr></hr>
 
-          <Stack spacing={4} mt={10}>
+          <Stack spacing={4} mt={{ base: 4, md: 6 }}>
             {successMessage && (
               <Alert status="success" mt={4}>
                 <AlertIcon />
@@ -247,7 +245,7 @@ const CreateEvent = () => {
                 <AlertIcon />
                 {error}
               </Alert>
-            )}{" "}
+            )}
             {loadingCheck ? (
               <Alert status="info" rounded="lg" boxShadow="md">
                 <AlertIcon />
@@ -255,7 +253,7 @@ const CreateEvent = () => {
               </Alert>
             ) : limitReached ? (
               <Box
-                p={6}
+                p={{ base: 4, md: 6 }}
                 bg="yellow.50"
                 border="1px solid"
                 borderColor="yellow.300"
@@ -280,8 +278,14 @@ const CreateEvent = () => {
                 {allowance.events?.length > 0 && (
                   <Stack mt={4} spacing={2} align="center">
                     {allowance.events.map((ev) => (
-                      <HStack key={ev.id} spacing={3}>
-                        <Text fontWeight="600">
+                      <HStack
+                        key={ev.id}
+                        spacing={3}
+                        w="full"
+                        maxW="340px"
+                        justify="space-between"
+                      >
+                        <Text as="span" m={0} fontWeight="600" textAlign="left">
                           {ev.eventName || "Untitled"}
                           {ev.isMainGallery ? " (Main Gallery)" : ""}
                         </Text>
@@ -289,7 +293,7 @@ const CreateEvent = () => {
                           size="sm"
                           colorScheme="blue"
                           leftIcon={<FaEdit />}
-                          onClick={() => history.push(`/edit-event/${ev.id}`)}
+                          onClick={() => history.push(`/admin/edit-event/${ev.id}`)}
                         >
                           Edit
                         </Button>
@@ -297,7 +301,13 @@ const CreateEvent = () => {
                     ))}
                   </Stack>
                 )}
-                <HStack mt={5} justify="center" spacing={4}>
+                <Stack
+                  mt={5}
+                  direction={{ base: "column", sm: "row" }}
+                  justify="center"
+                  align="center"
+                  spacing={{ base: 2, sm: 4 }}
+                >
                   <Button
                     colorScheme="yellow"
                     onClick={() =>
@@ -309,12 +319,12 @@ const CreateEvent = () => {
                   <Button variant="ghost" onClick={() => history.push("/admin/dashboard")}>
                     Go to dashboard
                   </Button>
-                </HStack>
+                </Stack>
               </Box>
             ) : (
               <form onSubmit={handleSubmit}>
                 {allowance && (
-                  <Alert status="info" rounded="md" mb={6}>
+                  <Alert status="info" rounded="md" mb={{ base: 4, md: 6 }}>
                     <AlertIcon />
                     {creatingAlbum
                       ? `You're creating an album: event ${allowance.used + 1} of ${allowance.allowed} on your ${allowance.planName || ""} plan.`
@@ -323,7 +333,7 @@ const CreateEvent = () => {
                         : "This will be your event's Main Gallery."}
                   </Alert>
                 )}
-                <SimpleGrid columns={{ sm: 1, md: 2 }} spacing={10}>
+                <SimpleGrid columns={{ sm: 1, md: 2 }} spacing={{ base: 5, md: 10 }}>
                   <Box>
                     <FormControl id="Name">
                       <FormLabel>Event Name</FormLabel>
@@ -359,25 +369,63 @@ const CreateEvent = () => {
                   </Box>
                   <Box>
                     <FormControl id="Feature-Image">
-                      <FormLabel>Feature Image</FormLabel>
-                      <Avatar
-                        width="100px"
-                        height="100px"
-                        size="xl"
-                        border="5px solid #EFEDFF"
-                        bg="gray.500"
-                        src={avatarImg}
-                        borderRadius={2}
+                      <FormLabel>Cover Picture</FormLabel>
+                      {/* The whole box opens the picker and shows the
+                          chosen picture. */}
+                      <Box
+                        as="button"
+                        type="button"
+                        onClick={handleClick}
+                        w="full"
+                        maxW="360px"
+                        h="160px"
+                        rounded="lg"
+                        border="2px dashed"
+                        borderColor={avatarImg ? "transparent" : "gray.300"}
+                        bg="gray.50"
+                        backgroundImage={avatarImg ? `url(${avatarImg})` : undefined}
+                        backgroundSize="cover"
+                        backgroundPosition="center"
+                        display="flex"
+                        flexDirection="column"
+                        alignItems="center"
+                        justifyContent={avatarImg ? "flex-end" : "center"}
+                        p={3}
+                        color="gray.500"
+                        _hover={{ borderColor: "yellow.400" }}
                       >
-                        <AvatarBadge
-                          cursor="pointer"
-                          borderColor="yellow.200"
-                          bgColor="yellow.100"
-                          onClick={handleClick}
-                        >
-                          <IoAddCircleOutline w={8} h={8} color="yellow.500" />
-                        </AvatarBadge>
-                      </Avatar>
+                        {avatarImg ? (
+                          <Text
+                            as="span"
+                            m={0}
+                            alignSelf="flex-end"
+                            bg="blackAlpha.700"
+                            color="white"
+                            fontSize="sm"
+                            fontWeight="600"
+                            px={3}
+                            py={1}
+                            rounded="full"
+                          >
+                            Change picture
+                          </Text>
+                        ) : (
+                          <>
+                            <FiImage size={30} />
+                            <Text as="span" m={0} mt={2} fontSize="sm" fontWeight="600" color="gray.600">
+                              Choose a cover picture
+                            </Text>
+                            <Text as="span" m={0} fontSize="xs">
+                              Shown at the top of your event page
+                            </Text>
+                          </>
+                        )}
+                      </Box>
+                      {thumbnailError && (
+                        <Text as="span" m={0} mt={2} display="block" fontSize="sm" color="red.500">
+                          {thumbnailError}
+                        </Text>
+                      )}
                       <Input
                         type="file"
                         accept="image/*"
@@ -423,11 +471,6 @@ const CreateEvent = () => {
                           placeholder="Enter custom event type"
                           value={customCategory}
                           onChange={(e) => setCustomCategory(e.target.value)}
-                          onBlur={() => {
-                            if (customCategory.trim()) {
-                              setCategory(customCategory); // ✅ Set the category only when the input has a value
-                            }
-                          }}
                         />
                       )}
                     </FormControl>
@@ -467,6 +510,7 @@ const CreateEvent = () => {
                 )}
                 <Button
                   type="submit"
+                  w={{ base: "full", md: "auto" }}
                   bg={"yellow.400"}
                   color={"white"}
                   _hover={{

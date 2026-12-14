@@ -81,7 +81,9 @@ export default function AdminNavbar(props) {
       borderRadius={{ base: "0 0 20px 20px", md: "16px" }}
       borderWidth={{ base: 0, md: "1.5px" }}
       borderColor="transparent"
-      p={{ base: "12px 14px 12px", md: "8px" }}
+      // Phones: less on top, since the title's line height already adds
+      // space above the text, so it looks even with the menu below.
+      p={{ base: "8px 14px 14px", md: "8px" }}
       zIndex="overlay"
     >
       <Flex
