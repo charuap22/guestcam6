@@ -42,7 +42,8 @@ if (!data.photoURL && authPhoto) {
   patch.photoURL = authPhoto;
 }
 
-if (!data.email && user.email) {
+// Also after the host changed their sign-in email on the Profile page.
+if (user.email && data.email !== user.email) {
   patch.email = user.email;
 }
 

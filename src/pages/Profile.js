@@ -78,6 +78,14 @@ export default function Profile() {
   const [removePhoto, setRemovePhoto] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
 
+  // Email change: confirmed by a link sent to the new address.
+  const [editingEmail, setEditingEmail] = useState(false);
+  const [newEmail, setNewEmail] = useState("");
+  const [emailPassword, setEmailPassword] = useState("");
+  const [emailError, setEmailError] = useState(null);
+  const [sendingEmail, setSendingEmail] = useState(false);
+  const [emailSentTo, setEmailSentTo] = useState(null);
+
   // Password
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -185,6 +193,41 @@ export default function Profile() {
       setPasswordError(authMessage(err));
     } finally {
       setSavingPassword(false);
+    }
+  };
+
+  const changeEmail = async () => {
+    setEmailError(null);
+    const email = newEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setEmailError("Enter a valid email address.");
+      return;
+    }
+    if (email === (user.email || "").toLowerCase()) {
+      setEmailError("That's already your email.");
+      return;
+    }
+    setSendingEmail(true);
+    try {
+      const credential = firebase.auth.EmailAuthProvider.credential(user.email, emailPassword);
+      await projectAuth.currentUser.reauthenticateWithCredential(credential);
+      // The sign-in email only changes once the link in this email is opened.
+      await projectAuth.currentUser.verifyBeforeUpdateEmail(email);
+      setEmailSentTo(email);
+      setEditingEmail(false);
+      setNewEmail("");
+      setEmailPassword("");
+    } catch (err) {
+      const code = err?.code || "";
+      setEmailError(
+        code === "auth/email-already-in-use"
+          ? "Another account already uses that email."
+          : code === "auth/invalid-email"
+          ? "Enter a valid email address."
+          : authMessage(err),
+      );
+    } finally {
+      setSendingEmail(false);
     }
   };
 
@@ -305,10 +348,78 @@ export default function Profile() {
           <FormControl>
             <FormLabel>Email</FormLabel>
             <Input value={user.email || ""} isReadOnly bg="gray.50" color="gray.600" />
-            <FormHelperText>
-              To change the email you sign in with, contact support.
-            </FormHelperText>
+            {emailSentTo && (
+              <FormHelperText color="green.600">
+                We've sent a link to {emailSentTo}. Your sign-in email changes
+                once you open it (check spam too).
+              </FormHelperText>
+            )}
+            {hasPassword && !editingEmail && (
+              <Button
+                variant="link"
+                size="sm"
+                color="blue.500"
+                fontWeight="500"
+                mt={2}
+                onClick={() => {
+                  setEditingEmail(true);
+                  setEmailError(null);
+                }}
+              >
+                Change email
+              </Button>
+            )}
           </FormControl>
+
+          {editingEmail && (
+            <Stack spacing={3} p={4} bg="gray.50" rounded="lg">
+              <FormControl>
+                <FormLabel fontSize="sm">New email</FormLabel>
+                <Input
+                  type="email"
+                  bg="white"
+                  value={newEmail}
+                  onChange={(e) => setNewEmail(e.target.value)}
+                  autoComplete="email"
+                />
+              </FormControl>
+              <FormControl>
+                <FormLabel fontSize="sm">Your password</FormLabel>
+                <PasswordInput
+                  value={emailPassword}
+                  onChange={(e) => setEmailPassword(e.target.value)}
+                  autoComplete="current-password"
+                />
+                <FormHelperText>
+                  We'll email a link to the new address. Your sign-in email
+                  changes once you open it.
+                </FormHelperText>
+              </FormControl>
+              {emailError && (
+                <Text as="span" m={0} color="red.500" fontSize="sm">
+                  {emailError}
+                </Text>
+              )}
+              <Stack direction={{ base: "column", md: "row" }} spacing={2}>
+                <Button
+                  colorScheme="yellow"
+                  onClick={changeEmail}
+                  isLoading={sendingEmail}
+                  loadingText="Sending..."
+                  isDisabled={!newEmail.trim() || !emailPassword}
+                >
+                  Send confirmation link
+                </Button>
+                <Button
+                  variant="ghost"
+                  onClick={() => setEditingEmail(false)}
+                  isDisabled={sendingEmail}
+                >
+                  Cancel
+                </Button>
+              </Stack>
+            </Stack>
+          )}
 
           <Button
             type="submit"
