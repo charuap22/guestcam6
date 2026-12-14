@@ -134,8 +134,8 @@ const handleSubmit = async (e) => {
   const handleForgotPassword = async () => {
     if (!email) {
       toast({
-        title: "Enter email",
-        description: "Please enter your email first.",
+        title: "Enter your email",
+        description: "Type your email address above, then tap Forgot password again.",
         status: "warning",
         duration: 4000,
         isClosable: true,
@@ -146,18 +146,26 @@ const handleSubmit = async (e) => {
     try {
       await resetPassword(email);
       toast({
-        title: "Password reset email sent",
-        description: `Check your inbox for instructions.`,
+        title: "Check your email",
+        description: `If there's an account for ${email}, we've sent it a link to choose a new password. It can take a few minutes, and may land in spam.`,
         status: "success",
-        duration: 5000,
+        duration: 8000,
         isClosable: true,
       });
     } catch (err) {
+      const code = err?.code || "";
       toast({
-        title: "Error",
-        description: err?.message || "Could not send password reset email.",
+        title: "Couldn't send the reset email",
+        description:
+          code === "auth/invalid-email"
+            ? "That email address doesn't look right."
+            : code === "auth/user-not-found"
+            ? "No account found with this email."
+            : code === "auth/too-many-requests"
+            ? "Too many attempts. Please wait a few minutes and try again."
+            : "Please check the email address and try again.",
         status: "error",
-        duration: 5000,
+        duration: 6000,
         isClosable: true,
       });
     }

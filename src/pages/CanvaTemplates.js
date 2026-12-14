@@ -280,16 +280,16 @@ const templatesRef = useRef(null);
                 {title}
               </Heading>
               <Text m={0} mt={2} fontSize="sm" color="gray.500">
-                Click a design to open it in Canva.
+                Choose a design to open it in Canva.
               </Text>
             </Box>
           )}
         </Box>
         {error && <p className="error">{error}</p>}
         <SimpleGrid
-          columns={{ sm: 1, md: 2, lg: 3, xl: 3 }}
+          columns={{ base: 2, md: 2, lg: 3, xl: 3 }}
           padding={"10px"}
-          spacing={10}
+          spacing={{ base: 3, md: 10 }}
           w="100%"
           maxW="1100px"
           mx="auto"
@@ -302,14 +302,15 @@ const templatesRef = useRef(null);
                 mb={2}
                 d="inline-block"
                 src={src.image}
+                alt="Print design"
               />
             </a>
           ))}
         </SimpleGrid>
         <SimpleGrid
-          columns={{ sm: 1, md: 2, lg: 2, xl: 2 }}
+          columns={{ base: 1, md: 2, lg: 2, xl: 2 }}
           padding={"10px"}
-          spacing={10}
+          spacing={{ base: 4, md: 10 }}
           w="100%"
           maxW="1100px"
           mx="auto"

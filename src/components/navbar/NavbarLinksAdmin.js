@@ -31,6 +31,7 @@ import {
   FiVideo,
   FiBook,
   FiLogOut,
+  FiUser,
   FiGrid,
 } from "react-icons/fi";
 import { useAuthContext } from "../../hooks/useAuthContext";
@@ -495,6 +496,18 @@ const [loggingOut, setLoggingOut] = React.useState(false);
             </Flex>
 
             <Flex flexDirection="column" p="10px">
+              {/* Hosts: profile, photo and password. */}
+              {!user?.isAnonymous && (
+                <MenuItem
+                  _hover={{ bg: "none", color: "yellow.600" }}
+                  onClick={() => history.push("/admin/profile")}
+                >
+                  <Icon as={FiUser} mr={2} flexShrink={0} />
+                  <Text as="span" m={0} fontSize="sm" lineHeight="1">
+                    Profile & password
+                  </Text>
+                </MenuItem>
+              )}
               <MenuItem
                 _hover={{ bg: "none", color: "red.500" }}
                 isDisabled={isPending || loggingOut}

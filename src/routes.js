@@ -18,6 +18,7 @@
   const GuestDashboard = React.lazy(() => import("./pages/GuestDashboard"));
   const DashboardSE = React.lazy(() => import("./pages/DashboardSE"));
   const CanvaTemplates = React.lazy(() => import("./pages/CanvaTemplates"));
+  const Profile = React.lazy(() => import("./pages/Profile"));
 
   const routes = [
     // ───────── OWNER ROUTES ─────────
@@ -40,6 +41,13 @@
       layout: "/admin",
       path: "/edit-event/:id",
       component: EditEvent,
+      access: "owner",
+    },
+    {
+      name: "Profile",
+      layout: "/admin",
+      path: "/profile",
+      component: Profile,
       access: "owner",
     },
     {

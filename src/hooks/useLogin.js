@@ -101,7 +101,13 @@ export const useLogin = () => {
     setIsPending(true);
 
     try {
-      // login using v8 namespaced API wrapper you already export as projectAuth
+      // "Remember me": stay signed in on this device. Without it the sign-in
+      // only lasts until the browser is closed.
+      await projectAuth.setPersistence(
+        remember
+          ? firebase.auth.Auth.Persistence.LOCAL
+          : firebase.auth.Auth.Persistence.SESSION,
+      );
       const res = await projectAuth.signInWithEmailAndPassword(email, password);
 
       // update online status

@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import firebase from "firebase/app";
 import {
   projectAuth,
   projectStorage,
@@ -25,6 +26,9 @@ console.log("GUEST LOGIN REDIRECT TO:", `/admin/guest-dashboard/${eventId}`);
 
     try {
       // ✅ Step 1: Sign in anonymously
+      // Guests always stay signed in on this device, even if a host signed
+      // in here earlier without "Remember me" (session-only).
+      await projectAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
       const res = await projectAuth.signInAnonymously();
       if (!res) throw new Error("Could not complete signup");
 
