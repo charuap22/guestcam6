@@ -19,26 +19,35 @@ import {
   Button,
   SimpleGrid,
   Textarea,
-  Avatar,
-  AvatarBadge,
   Alert,
   AlertIcon,
   Divider,
+  Spinner,
+  useToast,
 } from "@chakra-ui/react";
-import { IoAddCircleOutline } from "react-icons/io5";
+import { FiImage } from "react-icons/fi";
 import { Select } from "@chakra-ui/react";
-import { usePlan } from "../context/PlanContext";
 import { useFirestore } from "../hooks/useFirestore";
 import { useDocument } from "../hooks/useDocument";
 import { useAuthContext } from "../hooks/useAuthContext";
+
+// Same list as Create Event.
+const EVENT_TYPES = [
+  "Wedding",
+  "Corporate",
+  "Launch",
+  "Birthday",
+  "Private Party",
+  "Other",
+];
 
 const EditEvent = () => {
   const { id } = useParams(); // Get event ID from URL
   const history = useHistory();
   const { updateDocument } = useFirestore("events");
   const { document: event, error } = useDocument("events", id);
-  const { currentPlan } = usePlan();
   const { user } = useAuthContext(); // ensure we have the logged-in user
+  const toast = useToast();
 
   const [thumbnail, setThumbnail] = useState(null);
   const [avatarImg, setAvatarImg] = useState(null);
@@ -64,7 +73,16 @@ const EditEvent = () => {
       setEventPageHeader(event.eventPageHeader || "");
       setWelcomeMessage(event.welcomeMessage || "");
       setFeatureImage(event.featureImage || "");
-      setCategory(event.category || "");
+      // A type not in the list (typed in under "Other") shows as Other
+      // with the text filled in, instead of looking like "Wedding".
+      const saved = (event.category || "").trim();
+      if (saved && !EVENT_TYPES.includes(saved)) {
+        setCategory("Other");
+        setCustomCategory(saved === "Other" || saved === "other" ? "" : saved);
+      } else {
+        setCategory(saved);
+        setCustomCategory("");
+      }
       setDateOfEvent(
         event.dateOfEvent
           ? event.dateOfEvent.toDate().toISOString().split("T")[0]
@@ -81,16 +99,6 @@ const EditEvent = () => {
     }
   }, [event]);
 
-  // Updated event types as requested
-  const eventOptions = {
-    "Event Types": [
-      "Wedding",
-      "Corporate",
-      "Launch",
-      "Birthday",
-      "Private Party",
-    ],
-  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -143,16 +151,21 @@ const EditEvent = () => {
         eventPageHeader,
         welcomeMessage,
         featureImage: imageURL,
-        category: category === "other" ? customCategory : category,
+        category:
+          category === "Other" ? customCategory.trim() || "Other" : category,
         dateOfEvent: timestamp.fromDate(new Date(dateOfEvent)),
         location,
         sharePictures,
         shareGuestbook,
       };
 
-      await updateDocument(id, updates);
+      // updateDocument returns null instead of throwing when it fails.
+      const saved = await updateDocument(id, updates);
+      if (!saved) throw new Error("Couldn't save your changes. Please try again.");
 
-      setSuccessMessage("Event updated successfully!");
+      setSuccessMessage(null);
+      toast({ title: "Event updated", status: "success", duration: 3000 });
+      history.push("/admin/dashboard");
     } catch (err) {
       console.error(err);
       setErrorMessage(err.message || "Failed to update event.");
@@ -178,29 +191,38 @@ const EditEvent = () => {
 
   if (!event) {
     return (
-      <Flex minH="80vh" align="center" justify="center">
-        <Text>Loading event...</Text>
+      <Flex minH="80vh" align="center" justify="center" direction="column" gap={3} px={6}>
+        {error ? (
+          <>
+            <Text as="span" m={0} textAlign="center">
+              We couldn't open this event. It may have been deleted.
+            </Text>
+            <Button onClick={() => history.push("/admin/dashboard")}>
+              Go to dashboard
+            </Button>
+          </>
+        ) : (
+          <Spinner color="yellow.500" />
+        )}
       </Flex>
     );
   }
 
+  // Today, or the saved date if it's already past, so an event that has
+  // happened can still be edited.
+  const today = new Date().toISOString().split("T")[0];
+  const minDate = dateOfEvent && dateOfEvent < today ? dateOfEvent : today;
+
   return (
-    <Flex
-      direction="column"
-      align="center"
-      bg="gray.50"
-      minH="100vh"
-      p={6}
-      mt={20}
-    >
-      <Box rounded="lg" bg="white" boxShadow="lg" p={8} mt={3} width="full">
+    <Flex direction="column" align="center" minH="100vh" p={{ base: 3, md: 6 }} mt={{ base: 12, md: 20 }}>
+      <Box rounded="lg" bg="white" boxShadow="lg" p={{ base: 5, md: 8 }} width="full">
         <Stack spacing={0}>
-          <Heading fontSize={"xl"} mb={2}>
+          <Heading fontSize={"xl"} mb={3} pb={0}>
             Edit Event
           </Heading>
-          <Divider />
+          <Divider m={0} />
 
-          <Stack spacing={4}>
+          <Stack spacing={4} mt={{ base: 4, md: 6 }}>
             {successMessage && (
               <Alert status="success">
                 <AlertIcon />
@@ -214,7 +236,7 @@ const EditEvent = () => {
               </Alert>
             )}
             <form onSubmit={handleSubmit}>
-              <SimpleGrid columns={{ sm: 1, md: 2 }} spacing={10}>
+              <SimpleGrid columns={{ sm: 1, md: 2 }} spacing={{ base: 5, md: 10 }}>
                 <Box>
                   <FormControl>
                     <FormLabel>Event Name</FormLabel>
@@ -249,16 +271,54 @@ const EditEvent = () => {
                 </Box>
                 <Box>
                   <FormControl>
-                    <FormLabel>Feature Image</FormLabel>
-                    <Avatar src={avatarImg} size="xl">
-                      <AvatarBadge
-                        cursor="pointer"
-                        bg="yellow.100"
-                        onClick={() => hiddenFileInput.current.click()}
-                      >
-                        <IoAddCircleOutline w={8} h={8} color="yellow.500" />
-                      </AvatarBadge>
-                    </Avatar>
+                    <FormLabel>Cover Picture</FormLabel>
+                    {/* Same picker as Create Event: the whole box opens it. */}
+                    <Box
+                      as="button"
+                      type="button"
+                      onClick={() => hiddenFileInput.current.click()}
+                      w="full"
+                      maxW="360px"
+                      h="160px"
+                      rounded="lg"
+                      border="2px dashed"
+                      borderColor={avatarImg ? "transparent" : "gray.300"}
+                      bg="gray.50"
+                      backgroundImage={avatarImg ? `url(${avatarImg})` : undefined}
+                      backgroundSize="cover"
+                      backgroundPosition="center"
+                      display="flex"
+                      flexDirection="column"
+                      alignItems="center"
+                      justifyContent={avatarImg ? "flex-end" : "center"}
+                      p={3}
+                      color="gray.500"
+                      _hover={{ borderColor: "yellow.400" }}
+                    >
+                      {avatarImg ? (
+                        <Text
+                          as="span"
+                          m={0}
+                          alignSelf="flex-end"
+                          bg="blackAlpha.700"
+                          color="white"
+                          fontSize="sm"
+                          fontWeight="600"
+                          px={3}
+                          py={1}
+                          rounded="full"
+                        >
+                          Change picture
+                        </Text>
+                      ) : (
+                        <>
+                          <FiImage size={30} />
+                          <Text as="span" m={0} mt={2} fontSize="sm" fontWeight="600" color="gray.600">
+                            Choose a cover picture
+                          </Text>
+                        </>
+                      )}
+                    </Box>
                     <Input
                       type="file"
                       accept="image/*"
@@ -272,24 +332,17 @@ const EditEvent = () => {
                   <FormControl>
                     <FormLabel>Event Type</FormLabel>
                     <Select
-                      onChange={(e) => {
-                        setCategory(e.target.value);
-                        setCustomCategory("");
-                      }}
+                      placeholder="Select Event Type"
+                      onChange={(e) => setCategory(e.target.value)}
                       value={category}
                     >
-                      {Object.entries(eventOptions).map(([group, events]) => (
-                        <optgroup label={group} key={group}>
-                          {events.map((ev) => (
-                            <option key={ev} value={ev}>
-                              {ev}
-                            </option>
-                          ))}
-                        </optgroup>
+                      {EVENT_TYPES.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
                       ))}
-                      <option value="other">Other</option>
                     </Select>
-                    {category === "other" && (
+                    {category === "Other" && (
                       <Input
                         mt={2}
                         placeholder="Enter custom event type"
@@ -305,16 +358,56 @@ const EditEvent = () => {
                     <Input
                       type="date"
                       required
-                      min={new Date().toISOString().split("T")[0]}
+                      min={minDate}
                       onChange={(e) => setDateOfEvent(e.target.value)}
                       value={dateOfEvent}
                     />
                   </FormControl>
                 </Box>
+                <Box>
+                  <FormControl>
+                    <FormLabel>Location</FormLabel>
+                    <Input
+                      type="text"
+                      onChange={(e) => setLocation(e.target.value)}
+                      value={location}
+                    />
+                  </FormControl>
+                </Box>
               </SimpleGrid>
-              <Button type="submit" bg="yellow.400" color="white" mt={5}>
-                {!isPending ? "Update Event" : "Updating..."}
-              </Button>
+              {/* Repeat the problem next to Save: on phones the top of the
+                  form is out of view. */}
+              {errorMessage && (
+                <Alert status="error" rounded="lg" mt={5}>
+                  <AlertIcon />
+                  {errorMessage}
+                </Alert>
+              )}
+              <Stack
+                direction={{ base: "column", md: "row" }}
+                spacing={3}
+                mt={5}
+              >
+                <Button
+                  type="submit"
+                  w={{ base: "full", md: "auto" }}
+                  bg="yellow.400"
+                  color="white"
+                  _hover={{ bg: "yellow.500" }}
+                  isLoading={isPending}
+                  loadingText="Saving..."
+                >
+                  Save Changes
+                </Button>
+                <Button
+                  variant="ghost"
+                  w={{ base: "full", md: "auto" }}
+                  isDisabled={isPending}
+                  onClick={() => history.push("/admin/dashboard")}
+                >
+                  Cancel
+                </Button>
+              </Stack>
             </form>
           </Stack>
         </Stack>

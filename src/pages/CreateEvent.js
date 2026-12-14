@@ -222,10 +222,10 @@ const CreateEvent = () => {
     <Flex direction="column" align="center" minH="100vh" p={{ base: 3, md: 6 }} mt={{ base: 12, md: 20 }}>
       <Box rounded="lg" bg="white" boxShadow="lg" p={{ base: 5, md: 8 }} width="full">
         <Stack spacing={0}>
-          <Heading fontSize={"xl"} mb={2} pb={0}>
+          <Heading fontSize={"xl"} mb={3} pb={0}>
             Create Event
           </Heading>
-          <hr></hr>
+          <Divider m={0} />
 
           <Stack spacing={4} mt={{ base: 4, md: 6 }}>
             {successMessage && (
