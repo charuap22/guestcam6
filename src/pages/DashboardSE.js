@@ -83,6 +83,10 @@ import { eventWindow, formatDay, formatWindowDate } from "../utils/eventWindow";
 
     const [loadingDelete, setLoadingDelete] = useState(false);
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+    // The event being deleted, kept from when the box opened: the screen
+    // switches to the next event as soon as the delete is sent, and the box
+    // must keep showing (and deleting) the one the host chose.
+    const [deleteTarget, setDeleteTarget] = useState(null);
     const deleteCancelRef = useRef();
 
     const [isTestConfirmOpen, setIsTestConfirmOpen] = useState(false);
@@ -291,7 +295,7 @@ if (!firstEvent) {
     const confirmDelete = async () => {
       setLoadingDelete(true);
       try {
-        const res = await deleteDocument(firstEvent.id);
+        const res = await deleteDocument(deleteTarget.id);
         // useFirestore reports failures as {error}, it doesn't throw.
         if (res && res.error) throw new Error(res.error);
         setFirstEvent(null);
@@ -640,7 +644,10 @@ return (
             variant="outline"
             borderColor="red.400"
             color="red.500"
-            onClick={() => setIsDeleteOpen(true)}
+            onClick={() => {
+              setDeleteTarget({ id: firstEvent.id, name: firstEvent.eventName });
+              setIsDeleteOpen(true);
+            }}
           >
             Delete
           </Button>
@@ -735,12 +742,12 @@ return (
       isCentered
       isOpen={isDeleteOpen}
       leastDestructiveRef={deleteCancelRef}
-      onClose={() => setIsDeleteOpen(false)}
+      onClose={() => !loadingDelete && setIsDeleteOpen(false)}
     >
       <AlertDialogOverlay bg="blackAlpha.600" />
       <AlertDialogContent bg="white" mx={4} borderRadius="2xl">
         <AlertDialogHeader pb={1}>
-          Delete "{firstEvent?.eventName || "this event"}"?
+          Delete "{deleteTarget?.name || "this event"}"?
         </AlertDialogHeader>
         <AlertDialogBody fontSize="sm" color="gray.600">
           Its QR code and guest link will stop working, and you won't be able
@@ -752,7 +759,11 @@ return (
           another event.
         </AlertDialogBody>
         <AlertDialogFooter>
-          <Button ref={deleteCancelRef} onClick={() => setIsDeleteOpen(false)}>
+          <Button
+            ref={deleteCancelRef}
+            isDisabled={loadingDelete}
+            onClick={() => setIsDeleteOpen(false)}
+          >
             Cancel
           </Button>
           <Button
