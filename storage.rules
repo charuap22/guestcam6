@@ -79,15 +79,32 @@ service firebase.storage {
         || request.time < closeTime(e, field);
     }
 
+    // events.isPublic == false: the host made the event private; only the
+    // host (or the site admin) can see or add its files.
+    function isEventHost(e) {
+      return isSignedIn() && (
+        e.get('adminId', '') == request.auth.uid
+        || e.get('createdBy', '') == request.auth.uid
+        || e.get('ownerId', '') == request.auth.uid
+      );
+    }
+
+    function openToGuests(eventId) {
+      return firestore.get(eventPath(eventId)).data.get('isPublic', true) != false
+        || isEventHost(firestore.get(eventPath(eventId)).data);
+    }
+
     function uploadsOpen(eventId) {
       return firestore.exists(eventPath(eventId))
         && windowOpen(firestore.get(eventPath(eventId)).data, 'uploadsCloseAt')
-        && windowOpen(firestore.get(eventPath(eventId)).data, 'siteCloses');
+        && windowOpen(firestore.get(eventPath(eventId)).data, 'siteCloses')
+        && openToGuests(eventId);
     }
 
     function downloadsOpen(eventId) {
       return firestore.exists(eventPath(eventId))
-        && windowOpen(firestore.get(eventPath(eventId)).data, 'siteCloses');
+        && windowOpen(firestore.get(eventPath(eventId)).data, 'siteCloses')
+        && openToGuests(eventId);
     }
 
     function isSiteAdmin() {

@@ -329,6 +329,8 @@ if (!firstEvent) {
     const eventWin = eventWindow(firstEvent);
     const eventStatus = !eventWin.downloadsOpen
       ? { label: "Closed", color: "gray.600", dot: "gray.400" }
+      : firstEvent.isPublic === false
+      ? { label: "Private", color: "gray.600", dot: "gray.400" }
       : !eventWin.uploadsOpen
       ? { label: "Uploads closed", color: "orange.600", dot: "orange.400" }
       : { label: "Live", color: "green.600", dot: "green.400" };

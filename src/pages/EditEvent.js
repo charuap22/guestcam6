@@ -27,7 +27,7 @@ import {
   useToast,
 } from "@chakra-ui/react";
 import { FiImage } from "react-icons/fi";
-import { Select } from "@chakra-ui/react";
+import { Select, Switch } from "@chakra-ui/react";
 import { useFirestore } from "../hooks/useFirestore";
 import { useDocument } from "../hooks/useDocument";
 import { useAuthContext } from "../hooks/useAuthContext";
@@ -65,8 +65,7 @@ const EditEvent = () => {
   const [customCategory, setCustomCategory] = useState("");
   const [dateOfEvent, setDateOfEvent] = useState("");
   const [location, setLocation] = useState("");
-  const [sharePictures, setSharePictures] = useState(true);
-  const [shareGuestbook, setShareGuestbook] = useState(true);
+  const [isPrivate, setIsPrivate] = useState(false);
 
   useEffect(() => {
     if (event) {
@@ -90,12 +89,7 @@ const EditEvent = () => {
           : ""
       );
       setLocation(event.location || "");
-      setSharePictures(
-        typeof event.sharePictures === "boolean" ? event.sharePictures : true
-      );
-      setShareGuestbook(
-        typeof event.shareGuestbook === "boolean" ? event.shareGuestbook : true
-      );
+      setIsPrivate(event.isPublic === false);
       setAvatarImg(event.featureImage || null);
     }
   }, [event]);
@@ -159,8 +153,7 @@ const EditEvent = () => {
           ? {}
           : { dateOfEvent: timestamp.fromDate(new Date(dateOfEvent)) }),
         location,
-        sharePictures,
-        shareGuestbook,
+        isPublic: !isPrivate,
       };
 
       // updateDocument returns null instead of throwing when it fails.
@@ -385,6 +378,36 @@ const EditEvent = () => {
                   </FormControl>
                 </Box>
               </SimpleGrid>
+              {/* Private: guests can no longer open the photos, videos or
+                  guestbook, or add to them (firestore.rules openToGuests). */}
+              <FormControl
+                display="flex"
+                alignItems="flex-start"
+                gap={3}
+                mt={6}
+                p={4}
+                borderWidth="1px"
+                borderColor="gray.200"
+                rounded="lg"
+              >
+                <Switch
+                  id="event-private"
+                  colorScheme="yellow"
+                  mt={1}
+                  isChecked={isPrivate}
+                  onChange={(e) => setIsPrivate(e.target.checked)}
+                />
+                <Box>
+                  <FormLabel htmlFor="event-private" m={0} fontWeight="semibold">
+                    Make this event private
+                  </FormLabel>
+                  <Text as="span" m={0} display="block" fontSize="sm" color="gray.500">
+                    Guests won't be able to open or add photos, videos or guestbook
+                    messages. You can still see and download everything, and you
+                    can turn this off at any time.
+                  </Text>
+                </Box>
+              </FormControl>
               {/* Repeat the problem next to Save: on phones the top of the
                   form is out of view. */}
               {errorMessage && (

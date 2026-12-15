@@ -94,17 +94,27 @@ service cloud.firestore {
         || request.time < closeTime(e, field);
     }
 
+    // events.isPublic == false: the host made the event private, so only the
+    // host (and the site admin, via the match-all read) can see or add its
+    // photos, videos and guestbook messages.
+    function openToGuests(eventId) {
+      return get(eventPath(eventId)).data.get('isPublic', true) != false
+        || isEventOwner(eventId);
+    }
+
     function uploadsOpen(eventId) {
       return eventId is string
         && exists(eventPath(eventId))
         && windowOpen(get(eventPath(eventId)).data, 'uploadsCloseAt')
-        && windowOpen(get(eventPath(eventId)).data, 'siteCloses');
+        && windowOpen(get(eventPath(eventId)).data, 'siteCloses')
+        && openToGuests(eventId);
     }
 
     function downloadsOpen(eventId) {
       return eventId is string
         && exists(eventPath(eventId))
-        && windowOpen(get(eventPath(eventId)).data, 'siteCloses');
+        && windowOpen(get(eventPath(eventId)).data, 'siteCloses')
+        && openToGuests(eventId);
     }
 
     function validMediaDoc(data) {

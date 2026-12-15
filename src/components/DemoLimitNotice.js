@@ -108,6 +108,21 @@ export function demoLimitToast(toast, demo, label, isHost) {
 // window has closed (the rules no longer serve them).
 export function EventClosedScreen({ demo }) {
   const closedOn = demo && demo.window && demo.window.downloadsCloseAt;
+  if (demo && demo.privateEvent) {
+    return (
+      <Flex minH="70vh" align="center" justify="center" px={6}>
+        <Box textAlign="center" maxW="460px">
+          <Heading size="md" mb={3} color="#3A2F2A">
+            This event is private
+          </Heading>
+          <Text as="span" m={0} display="block" color="gray.600">
+            The host has made this event's photos, videos and guestbook private.
+            Please contact the host if you'd like to see them.
+          </Text>
+        </Box>
+      </Flex>
+    );
+  }
   return (
     <Flex minH="70vh" align="center" justify="center" px={6}>
       <Box textAlign="center" maxW="460px">

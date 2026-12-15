@@ -66,8 +66,11 @@ const Guest_Dashboard = () => {
   // Status: the plan's windows win (same labels as the host dashboard),
   // otherwise the status the host / admin set.
   const win = eventWindow(document);
+  const isPrivate = document?.isPublic === false;
   const status = !win.downloadsOpen
     ? { label: "Closed", color: "gray.600", dot: "gray.400" }
+    : isPrivate
+    ? { label: "Private", color: "gray.600", dot: "gray.400" }
     : !win.uploadsOpen
     ? { label: "Uploads closed", color: "orange.600", dot: "orange.400" }
     : document?.siteStatus && document.siteStatus !== "Live"
@@ -168,21 +171,21 @@ const Guest_Dashboard = () => {
   const actions = [
     {
       label: "Photos",
-      hint: win.uploadsOpen ? "Add & view photos" : "View photos",
+      hint: isPrivate ? "Private" : win.uploadsOpen ? "Add & view photos" : "View photos",
       icon: MdPhotoLibrary,
       color: "teal.400",
       to: `/admin/gallery/guest/${document.id}`,
     },
     {
       label: "Videos",
-      hint: win.uploadsOpen ? "Add & view videos" : "View videos",
+      hint: isPrivate ? "Private" : win.uploadsOpen ? "Add & view videos" : "View videos",
       icon: MdVideocam,
       color: "orange.400",
       to: `/admin/videos/guest/${document.id}`,
     },
     {
       label: "Guestbook",
-      hint: win.uploadsOpen ? "Leave a message" : "Read messages",
+      hint: isPrivate ? "Private" : win.uploadsOpen ? "Leave a message" : "Read messages",
       icon: MdMenuBook,
       color: "blue.400",
       to: `/admin/guestbook/guest/${document.id}`,
@@ -323,7 +326,13 @@ const Guest_Dashboard = () => {
               ))}
             </Box>
 
-            {!win.uploadsOpen && win.downloadsOpen && (
+            {isPrivate && win.downloadsOpen && (
+              <Text m={0} fontSize="sm" color="gray.500" textAlign="center">
+                The host has made this event private, so its photos, videos and
+                guestbook can't be opened.
+              </Text>
+            )}
+            {!isPrivate && !win.uploadsOpen && win.downloadsOpen && (
               <Text m={0} fontSize="sm" color="gray.500" textAlign="center">
                 Uploads for this event have closed. You can still view and
                 download everything until {formatWindowDate(win.downloadsCloseAt)}.

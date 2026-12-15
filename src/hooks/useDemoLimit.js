@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { projectFirestore } from "../firebase/config";
 import { eventWindow } from "../utils/eventWindow";
+import { useAuthContext } from "./useAuthContext";
 
 // Free Demo events carry `demoLimits` ({photos, videos, messages}; set by the
 // createEvent Cloud Function). This watches the event and how many items of
@@ -9,9 +10,12 @@ import { eventWindow } from "../utils/eventWindow";
 //
 // It also reports the event's upload / download windows (utils/eventWindow):
 // `blocked` is true when an upload should be refused for either reason.
+// A private event (isPublic false) is closed to everyone but its host, as the
+// rules enforce (firestore.rules openToGuests).
 const LIMIT_KEYS = { gallery: "photos", videos: "videos", guestbook: "messages" };
 
 export function useDemoLimit(eventId, collectionName) {
+  const { user } = useAuthContext();
   const [limits, setLimits] = useState(null);
   const [adminId, setAdminId] = useState(null);
   const [eventData, setEventData] = useState(null);
@@ -60,6 +64,12 @@ export function useDemoLimit(eventId, collectionName) {
 
   const reached = limit !== null && count >= limit;
   const win = eventWindow(eventData);
+  const uid = user && user.uid;
+  const isHost =
+    !!uid &&
+    !!eventData &&
+    [eventData.adminId, eventData.createdBy, eventData.ownerId].includes(uid);
+  const privateEvent = !!eventData && eventData.isPublic === false && !isHost;
   return {
     isDemo: limit !== null,
     limit,
@@ -67,8 +77,9 @@ export function useDemoLimit(eventId, collectionName) {
     reached,
     adminId,
     window: win,
-    uploadsClosed: !win.uploadsOpen,
-    downloadsClosed: !win.downloadsOpen,
-    blocked: reached || !win.uploadsOpen,
+    privateEvent,
+    uploadsClosed: !win.uploadsOpen || privateEvent,
+    downloadsClosed: !win.downloadsOpen || privateEvent,
+    blocked: reached || !win.uploadsOpen || privateEvent,
   };
 }
