@@ -28,6 +28,7 @@ import {
     Spinner,
     Stack,
     useToast,
+    Switch,
     useBreakpointValue,
     useColorModeValue,
     AlertDialog,
@@ -78,7 +79,27 @@ import {
     }, []);
 
     // Required state/hooks
-    const { deleteDocument } = useFirestore("events");
+    const { deleteDocument, updateDocument } = useFirestore("events");
+    const [savingPrivate, setSavingPrivate] = useState(false);
+
+    // Private: guests can't open or add photos, videos or messages
+    // (firestore.rules / storage.rules openToGuests). Same as Edit Event.
+    const togglePrivate = async (makePrivate) => {
+      setSavingPrivate(true);
+      const saved = await updateDocument(firstEvent.id, { isPublic: !makePrivate });
+      setSavingPrivate(false);
+      toast({
+        title: !saved
+          ? "Couldn't change it. Please try again."
+          : makePrivate
+          ? "Event is now private"
+          : "Event is open to guests again",
+        status: saved ? "success" : "error",
+        duration: 3000,
+        isClosable: true,
+        position: "top-right",
+      });
+    };
     const { changeEvent, eventId: selectedEventId } = useEvent();
 
     const [firstEvent, setFirstEvent] = useState(null);
@@ -639,7 +660,35 @@ return (
           </SimpleGrid>
         </Stack>
 
-        <HStack justifyContent="flex-end" mt={6}>
+        <Flex
+          align="center"
+          justify="space-between"
+          gap={4}
+          mt={6}
+          p={4}
+          borderWidth="1px"
+          borderColor="gray.200"
+          rounded="lg"
+        >
+          <Box>
+            <Text as="label" htmlFor="dashboard-private" m={0} display="block" fontWeight="semibold" color="gray.700">
+              Private event
+            </Text>
+            <Text as="span" m={0} display="block" fontSize="sm" color="gray.500">
+              Guests can't open or add photos, videos or guestbook messages. You
+              still can.
+            </Text>
+          </Box>
+          <Switch
+            id="dashboard-private"
+            colorScheme="yellow"
+            isChecked={firstEvent.isPublic === false}
+            isDisabled={savingPrivate}
+            onChange={(e) => togglePrivate(e.target.checked)}
+          />
+        </Flex>
+
+        <HStack justifyContent="flex-end" mt={4}>
           <Button
             leftIcon={<FaEdit />}
             onClick={() => history.push(`/admin/edit-event/${firstEvent.id}`)}
