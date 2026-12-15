@@ -440,8 +440,31 @@ async function deleteDocs(db, docs) {
   return docs.length;
 }
 
+/**
+ * Admin panel: every account's login email, by uid. Older users docs have no
+ * email (it lives only on the login), so the Users page fills it from here.
+ * Site admin only.
+ * @param {{db: FirebaseFirestore.Firestore, auth: object}} deps
+ * @param {string} callerUid
+ * @return {Promise<{emails: Object<string, string>}>}
+ */
+async function adminUserEmails({db, auth}, callerUid) {
+  await assertSiteAdmin(db, callerUid);
+  const emails = {};
+  let pageToken;
+  do {
+    const page = await auth.listUsers(1000, pageToken);
+    page.users.forEach((u) => {
+      if (u.email) emails[u.uid] = u.email;
+    });
+    pageToken = page.pageToken;
+  } while (pageToken);
+  return {emails};
+}
+
 module.exports = {
   AdminError,
+  adminUserEmails,
   adminDeleteEventContent,
   adminDeleteMedia,
   adminDeleteUser,

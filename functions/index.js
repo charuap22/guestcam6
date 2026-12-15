@@ -25,6 +25,7 @@ const {
   adminDeleteMedia,
   adminDeleteUser,
   adminUpdateUser,
+  adminUserEmails,
   assertSiteAdmin,
   cleanupDeletedEvent,
 } = require("./admin");
@@ -336,6 +337,19 @@ exports.adminUpdateUser = functions.https.onCall((data, context) =>
     });
     return result;
   }),
+);
+
+/**
+ * Admin panel: login emails by uid (older users docs have none).
+ * Site admin only (checked inside).
+ */
+exports.adminUserEmails = functions.https.onCall((data, context) =>
+  runAdminAction("adminUserEmails", () =>
+    adminUserEmails(
+      {db: admin.firestore(), auth: admin.auth()},
+      context.auth && context.auth.uid,
+    ),
+  ),
 );
 
 /**
