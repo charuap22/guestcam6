@@ -273,7 +273,7 @@ const CreateEvent = () => {
                         allowance.allowed === 1 ? "" : "s"
                       } (Main Gallery${
                         allowance.allowed > 1 ? ` + ${allowance.allowed - 1} albums` : ""
-                      }), and you have ${allowance.used}. Delete one you no longer need to free up a place.`}
+                      }), and you have ${allowance.used}. Delete an upcoming one you no longer need to free up a place (events that have already taken place can't be deleted).`}
                 </Text>
                 {allowance.events?.length > 0 && (
                   <Stack mt={4} spacing={2} align="center">

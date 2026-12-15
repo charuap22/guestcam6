@@ -1,7 +1,13 @@
 // src/pages/Event.js
 import { pickOwnerEvent } from "../context/EventContext";
 import CoverImage from "../components/CoverImage";
-import { eventWindow, formatDay, formatWindowDate } from "../utils/eventWindow";
+import {
+  eventHappened,
+  eventWindow,
+  formatDay,
+  formatWindowDate,
+  HAPPENED_NOTE,
+} from "../utils/eventWindow";
 import React, { useEffect, useRef, useState, useLayoutEffect } from "react";
 import { useParams, useHistory } from "react-router-dom";
 import { useDocument } from "../hooks/useDocument";
@@ -772,6 +778,8 @@ export default function EventPage() {
                   <Button
                     leftIcon={<FaTrash />}
                     onClick={openDeleteDialog}
+                    isDisabled={eventHappened(document)}
+                    title={eventHappened(document) ? HAPPENED_NOTE : undefined}
                     rounded="full"
                     px={5}
                     fontWeight="700"

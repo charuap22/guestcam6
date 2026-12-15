@@ -55,6 +55,17 @@ export function eventWindow(event, now = new Date()) {
   };
 }
 
+// The event's day is over (dateOfEvent is midnight UTC of that day). From then
+// on the host can't delete or archive it, or move its date (firestore.rules
+// eventHappened), so a used event can't be swapped for a new one.
+export function eventHappened(event, now = new Date()) {
+  const day = toDate(event?.dateOfEvent);
+  return !!day && now.getTime() > day.getTime() + DAY;
+}
+
+export const HAPPENED_NOTE =
+  "This event has taken place, so it can't be deleted. Contact support if you need it removed.";
+
 const DAY_FORMAT = { year: "numeric", month: "short", day: "numeric" };
 
 export function formatWindowDate(date) {

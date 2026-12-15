@@ -1,5 +1,6 @@
 // src/pages/EditEvent.js
 import { coverImageProblem, coverUploadErrorMessage } from "../utils/coverImage";
+import { eventHappened } from "../utils/eventWindow";
 import React, { useEffect, useState, useRef } from "react";
 import { useParams, useHistory } from "react-router-dom";
 import {
@@ -153,7 +154,10 @@ const EditEvent = () => {
         featureImage: imageURL,
         category:
           category === "Other" ? customCategory.trim() || "Other" : category,
-        dateOfEvent: timestamp.fromDate(new Date(dateOfEvent)),
+        // The date is fixed once the event has taken place (firestore.rules).
+        ...(eventHappened(event)
+          ? {}
+          : { dateOfEvent: timestamp.fromDate(new Date(dateOfEvent)) }),
         location,
         sharePictures,
         shareGuestbook,
@@ -359,9 +363,15 @@ const EditEvent = () => {
                       type="date"
                       required
                       min={minDate}
+                      isDisabled={eventHappened(event)}
                       onChange={(e) => setDateOfEvent(e.target.value)}
                       value={dateOfEvent}
                     />
+                    {eventHappened(event) && (
+                      <Text as="span" m={0} mt={1} display="block" fontSize="xs" color="gray.500">
+                        This event has taken place, so its date can't be changed.
+                      </Text>
+                    )}
                   </FormControl>
                 </Box>
                 <Box>

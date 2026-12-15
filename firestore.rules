@@ -155,18 +155,28 @@ service cloud.firestore {
               'demoLimits', 'isMainGallery', 'uploadsCloseAt'];
     }
 
+    // The event's day is over (dateOfEvent is midnight UTC of that day). Then
+    // the host can't delete or archive it or move its date, so a used event
+    // can't be swapped for a new one (deleting frees a place in the package).
+    // Events without a timestamp date (very old ones) aren't locked.
+    function eventHappened(data) {
+      return data.get('dateOfEvent', null) is timestamp
+        && request.time > data.dateOfEvent + duration.value(1, 'd');
+    }
+
     match /events/{eventId} {
       allow read: if true;
       // Created only by the createEvent Cloud Function, which enforces the
       // package's event limit (1 Main Gallery + the plan's albums).
       allow create: if false;
-      allow update: if isEventOwner(eventId) && !changedKeys().hasAny(eventLockedFields());
+      allow update: if isEventOwner(eventId) && !changedKeys().hasAny(eventLockedFields())
+        && !(eventHappened(resource.data) && changedKeys().hasAny(['dateOfEvent', 'deleted', 'archived']));
       // Admin panel: the site admin can edit details, status, the close date
       // (e.g. extend an expiring site) and restore an archived event, but
       // not ownership, plan/amount or creation time.
       allow update: if isSiteAdmin()
         && !changedKeys().hasAny(['adminId', 'createdBy', 'ownerId', 'plan', 'amount', 'createdAt']);
-      allow delete: if isEventOwner(eventId);
+      allow delete: if isEventOwner(eventId) && !eventHappened(resource.data);
     }
 
     /* ==============================

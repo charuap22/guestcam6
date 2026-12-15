@@ -2,7 +2,13 @@
 import { useEventAllowance } from "../hooks/useEventAllowance";
 import EventSwitcher from "../components/EventSwitcher";
 import CoverImage from "../components/CoverImage";
-import { eventWindow, formatDay, formatWindowDate } from "../utils/eventWindow";
+import {
+  eventHappened,
+  eventWindow,
+  formatDay,
+  formatWindowDate,
+  HAPPENED_NOTE,
+} from "../utils/eventWindow";
   import React, { useEffect, useState, useRef } from "react";
   import { useHistory } from "react-router-dom";
   import QRCode from "qrcode.react";
@@ -644,6 +650,7 @@ return (
             variant="outline"
             borderColor="red.400"
             color="red.500"
+            isDisabled={eventHappened(firstEvent)}
             onClick={() => {
               setDeleteTarget({ id: firstEvent.id, name: firstEvent.eventName });
               setIsDeleteOpen(true);
@@ -652,6 +659,11 @@ return (
             Delete
           </Button>
         </HStack>
+        {eventHappened(firstEvent) && (
+          <Text as="span" m={0} mt={2} display="block" fontSize="sm" color="gray.500" textAlign="right">
+            {HAPPENED_NOTE}
+          </Text>
+        )}
 
         {/* PLAN DETAILS */}
         <Divider my={4} />
