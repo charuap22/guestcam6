@@ -23,6 +23,7 @@ import { FiCamera } from "react-icons/fi";
 import { projectAuth, projectFirestore, projectStorage } from "../firebase/config";
 import { useAuthContext } from "../hooks/useAuthContext";
 import { coverImageProblem } from "../utils/coverImage";
+import { toWebImage } from "../utils/heic";
 
 const card = {
   rounded: "lg",
@@ -107,10 +108,16 @@ export default function Profile() {
     dispatch({ type: "LOGIN", payload: projectAuth.currentUser });
   };
 
-  const pickPhoto = (e) => {
-    const file = e.target.files[0];
+  const pickPhoto = async (e) => {
+    let file = e.target.files[0];
     e.target.value = "";
     if (!file) return;
+    try {
+      file = await toWebImage(file); // iPhone HEIC -> JPEG
+    } catch (convErr) {
+      toast({ title: convErr.message, status: "error" });
+      return;
+    }
     const problem = coverImageProblem(file);
     if (problem) {
       toast({ title: problem, status: "error" });

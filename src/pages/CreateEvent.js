@@ -1,6 +1,7 @@
 import React from "react";
 import { useEventAllowance } from "../hooks/useEventAllowance";
 import { coverImageProblem, coverUploadErrorMessage } from "../utils/coverImage";
+import { toWebImage } from "../utils/heic";
 import { useState, useRef } from "react";
 
 import { useHistory } from "react-router-dom";
@@ -195,6 +196,14 @@ const CreateEvent = () => {
 
     if (!selected) {
       setThumbnailError("Please select a file");
+      return;
+    }
+    // iPhone HEIC photos become JPEGs, which every browser can show.
+    try {
+      selected = await toWebImage(selected);
+    } catch (convErr) {
+      setThumbnailError(convErr.message);
+      e.target.value = "";
       return;
     }
     const problem = coverImageProblem(selected);

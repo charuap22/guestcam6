@@ -18,6 +18,7 @@ import {
 import { AddIcon, CloseIcon } from "@chakra-ui/icons";
 import firebase from "firebase/app";
 import "firebase/storage";
+import { toWebImage } from "../utils/heic";
 
 export default function UniversalUploadModal({
   isOpen,
@@ -70,8 +71,15 @@ export default function UniversalUploadModal({
   /* ---------- UPLOAD ---------- */
   // Uploads every file, then reports once: closes with "4 photos uploaded",
   // or keeps the failed files in the list (with a message) to try again.
-  const uploadOne = ({ file, id }) =>
-    new Promise((resolve) => {
+  const uploadOne = async ({ file: picked, id }) => {
+    // iPhone HEIC photos become JPEGs, which every browser can show.
+    let file;
+    try {
+      file = await toWebImage(picked);
+    } catch (convErr) {
+      return "failed";
+    }
+    return new Promise((resolve) => {
       const type = file.type.startsWith("video") ? "video" : "image";
       const path = `guestbook/${eventId}/${type}s/${Date.now()}-${file.name}`;
       const ref = firebase.storage().ref(path);
@@ -115,6 +123,7 @@ export default function UniversalUploadModal({
         },
       );
     });
+  };
 
   const startUpload = async () => {
     if (!files.length) return;

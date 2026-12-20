@@ -1,5 +1,6 @@
 // src/pages/EditEvent.js
 import { coverImageProblem, coverUploadErrorMessage } from "../utils/coverImage";
+import { toWebImage } from "../utils/heic";
 import { eventHappened } from "../utils/eventWindow";
 import React, { useEffect, useState, useRef } from "react";
 import { useParams, useHistory } from "react-router-dom";
@@ -175,6 +176,14 @@ const EditEvent = () => {
   const handleFileChange = async (e) => {
     let selected = e.target.files[0];
     if (!selected) return;
+    // iPhone HEIC photos become JPEGs, which every browser can show.
+    try {
+      selected = await toWebImage(selected);
+    } catch (convErr) {
+      setErrorMessage(convErr.message);
+      e.target.value = "";
+      return;
+    }
     const problem = coverImageProblem(selected);
     if (problem) {
       setErrorMessage(problem);
