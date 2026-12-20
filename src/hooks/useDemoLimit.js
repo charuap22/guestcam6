@@ -5,7 +5,7 @@ import { useAuthContext } from "./useAuthContext";
 
 // Free Demo events carry `demoLimits` ({photos, videos, messages}; set by the
 // createEvent Cloud Function). This watches the event and how many items of
-// one kind it has, so pages can show "2 of 3 photos used" and stop uploads at
+// one kind it has, so pages can show "2 of 10 photos used" and stop uploads at
 // the limit. The server removes anything past the limit anyway.
 //
 // It also reports the event's upload / download windows (utils/eventWindow):

@@ -51,7 +51,7 @@ const DEFAULT_DEMO_PLAN = {
   metadata: {
     albums: "0",
     feature_1: "1 event (Main Gallery)",
-    feature_2: "Up to 3 photos, 1 video and 1 guestbook message",
+    feature_2: "Up to 10 photos, 2 videos and 2 guestbook messages",
     feature_3: "Free, never expires",
     feature_4: "Upgrade to any package any time",
   },

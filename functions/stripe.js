@@ -326,7 +326,7 @@ async function writeSynced(ref, record) {
  *
  * @param {FirebaseFirestore.Firestore} db
  * @param {object} stripe
- * @return {Promise<object>} {products, prices}
+ * @return {Promise<object>} {products, prices, demoEvents}
  */
 async function syncCatalog(db, stripe) {
   const products = db.collection("products");
@@ -336,11 +336,10 @@ async function syncCatalog(db, stripe) {
     await writeSynced(products.doc(product.id), productRecord(product));
     productCount++;
   }
-  // The Free Demo plan isn't in Stripe; make sure its record exists (kept as
-  // it is when it does, so admin edits to its limits survive).
-  const {DEMO_PLAN_ID, DEMO_PRODUCT} = require("./demo");
-  const demoRef = products.doc(DEMO_PLAN_ID);
-  if (!(await demoRef.get()).exists) await demoRef.set(DEMO_PRODUCT);
+  // The Free Demo plan isn't in Stripe: its limits come from functions/demo.js
+  // and are copied onto products/demo and every demo event here.
+  const {refreshDemoPlan} = require("./demo");
+  const {demoEvents} = await refreshDemoPlan(db);
 
   for await (const price of stripe.prices.list({limit: 100})) {
     const full = price.billing_scheme === "tiered" ?
@@ -352,7 +351,7 @@ async function syncCatalog(db, stripe) {
     );
     priceCount++;
   }
-  return {products: productCount, prices: priceCount};
+  return {products: productCount, prices: priceCount, demoEvents};
 }
 
 /**

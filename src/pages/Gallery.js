@@ -496,7 +496,7 @@ const tileShadow = "sm";
   const { user } = useAuthContext();
   const { changeEvent } = useEvent();
   const { deleteDocument } = useFirestore("gallery");
-  // Free Demo events: 3 photos (see useDemoLimit / functions/demo.js)
+  // Free Demo events: 10 photos (see useDemoLimit / functions/demo.js)
   const demo = useDemoLimit(id, "gallery");
   const demoToast = useToast();
   const isDemoHost = !!user && demo.adminId === user.uid;

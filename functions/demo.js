@@ -1,6 +1,6 @@
 /**
- * The Free Demo plan: free, never expires, one event with up to 3 photos,
- * 1 video and 1 guestbook message, so a customer can try GuestPov and then
+ * The Free Demo plan: free, never expires, one event with up to 10 photos,
+ * 2 videos and 2 guestbook messages, so a customer can try GuestPov and then
  * upgrade to any package.
  *
  * It isn't a Stripe product: products/demo is written here (Stripe sync only
@@ -8,12 +8,16 @@
  * (limit_photos / limit_videos / limit_messages) and are copied onto each
  * demo event as `demoLimits` when the event is created. Uploads past a limit
  * are removed by enforceDemoLimit; upgrading removes `demoLimits`.
+ *
+ * To change the limits: edit DEFAULT_LIMITS (and feature_2) here, deploy the
+ * functions, then press "Sync from Stripe" in the admin panel's Plans page:
+ * refreshDemoPlan copies them onto products/demo and every demo event.
  */
 
 const {deleteMediaDoc} = require("./admin");
 
 const DEMO_PLAN_ID = "demo";
-const DEFAULT_LIMITS = {photos: 3, videos: 1, messages: 1};
+const DEFAULT_LIMITS = {photos: 10, videos: 2, messages: 2};
 const DEMO_PRODUCT = {
   name: "Free Demo",
   description: "Try GuestPov free",
@@ -26,7 +30,7 @@ const DEMO_PRODUCT = {
     limit_videos: String(DEFAULT_LIMITS.videos),
     limit_messages: String(DEFAULT_LIMITS.messages),
     feature_1: "1 event (Main Gallery)",
-    feature_2: "Up to 3 photos, 1 video and 1 guestbook message",
+    feature_2: "Up to 10 photos, 2 videos and 2 guestbook messages",
     feature_3: "Free, never expires",
     feature_4: "Upgrade to any package any time",
   },
@@ -220,6 +224,35 @@ async function clearDemoOnUpgrade(db, uid, before, after, now) {
   return events.size;
 }
 
+/**
+ * Brings products/demo's limits and feature lines, and the `demoLimits` of
+ * every demo event, in line with DEMO_PRODUCT above. Run by syncCatalog
+ * (the admin panel's "Sync from Stripe"). Other fields of products/demo are
+ * kept; it is created when missing.
+ * @param {FirebaseFirestore.Firestore} db
+ * @return {Promise<{demoEvents: number}>} how many demo events changed
+ */
+async function refreshDemoPlan(db) {
+  const ref = db.collection("products").doc(DEMO_PLAN_ID);
+  if ((await ref.get()).exists) {
+    await ref.set({metadata: DEMO_PRODUCT.metadata}, {merge: true});
+  } else {
+    await ref.set(DEMO_PRODUCT);
+  }
+  const limits = demoLimitsFrom(DEMO_PRODUCT);
+  const snap = await db.collection("events")
+      .where("demoLimits", "!=", null).get();
+  let demoEvents = 0;
+  for (const doc of snap.docs) {
+    const current = doc.get("demoLimits") || {};
+    const same = Object.keys(limits).every((k) => current[k] === limits[k]);
+    if (same) continue;
+    await doc.ref.update({demoLimits: limits});
+    demoEvents++;
+  }
+  return {demoEvents};
+}
+
 module.exports = {
   DEMO_PLAN_ID,
   DEMO_PRODUCT,
@@ -228,4 +261,5 @@ module.exports = {
   clearDemoOnUpgrade,
   demoLimitsFrom,
   enforceDemoLimit,
+  refreshDemoPlan,
 };

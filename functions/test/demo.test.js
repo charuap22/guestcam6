@@ -77,7 +77,7 @@ describe("activateDemoPlan", () => {
     assert.equal(purchase.price, 0);
     const product = await get("products/demo");
     assert.equal(product.name, "Free Demo");
-    assert.deepEqual(demoLimitsFrom(product), {photos: 3, videos: 1, messages: 1});
+    assert.deepEqual(demoLimitsFrom(product), {photos: 10, videos: 2, messages: 2});
   });
 
   it("only once per account, never over a real plan", async () => {
@@ -94,7 +94,7 @@ describe("activateDemoPlan", () => {
     await db.doc("products/demo").set({name: "Try it", active: true, metadata: {limit_photos: "5", albums: "0"}});
     await activateDemoPlan(db, "dana", NOW);
     assert.equal((await get("users/dana")).planName, "Try it");
-    assert.deepEqual(demoLimitsFrom(await get("products/demo")), {photos: 5, videos: 1, messages: 1});
+    assert.deepEqual(demoLimitsFrom(await get("products/demo")), {photos: 5, videos: 2, messages: 2});
   });
 });
 
@@ -107,35 +107,38 @@ describe("demo events and upload limits", () => {
   it("a demo customer gets 1 event, carrying the demo limits", async () => {
     await activateDemoPlan(db, "dana", NOW);
     const {eventId} = await newEvent();
-    assert.deepEqual((await get(`events/${eventId}`)).demoLimits, {photos: 3, videos: 1, messages: 1});
+    assert.deepEqual((await get(`events/${eventId}`)).demoLimits, {photos: 10, videos: 2, messages: 2});
     assert.equal((await getEventAllowance(db, "dana")).canCreate, false);
     await rejectsWith(newEvent(), "resource-exhausted");
   });
 
-  it("the 4th photo, 2nd video and 2nd message are removed (with their files); earlier ones stay", async () => {
+  it("the 11th photo, 3rd video and 3rd message are removed (with their files); earlier ones stay", async () => {
     await activateDemoPlan(db, "dana", NOW);
     const {eventId} = await newEvent();
     const add = async (name, id, data) => {
       await db.doc(`${name}/${id}`).set({eventId, ...data});
       return enforceDemoLimit(deps(), name, await db.doc(`${name}/${id}`).get());
     };
-    for (let i = 1; i <= 3; i++) {
+    for (let i = 1; i <= 10; i++) {
       assert.equal((await add("gallery", `p${i}`, {url: fileUrl(`guestbook/${eventId}/images/${i}.jpg`)})).status, "within");
     }
-    const fourth = await add("gallery", "p4", {url: fileUrl(`guestbook/${eventId}/images/4.jpg`)});
-    assert.equal(fourth.status, "removed");
-    assert.equal(await get("gallery/p4"), undefined);
-    assert.ok(await get("gallery/p3"));
-    assert.deepEqual(deletedFiles, [`guestbook/${eventId}/images/4.jpg`]);
+    const eleventh = await add("gallery", "p11", {url: fileUrl(`guestbook/${eventId}/images/11.jpg`)});
+    assert.equal(eleventh.status, "removed");
+    assert.equal(await get("gallery/p11"), undefined);
+    assert.ok(await get("gallery/p10"));
+    assert.deepEqual(deletedFiles, [`guestbook/${eventId}/images/11.jpg`]);
 
-    assert.equal((await add("videos", "v1", {url: fileUrl(`guestbook/${eventId}/videos/a.mov`)})).status, "within");
+    for (const v of ["a", "b"]) {
+      assert.equal((await add("videos", `v${v}`, {url: fileUrl(`guestbook/${eventId}/videos/${v}.mov`)})).status, "within");
+    }
     assert.equal((await add("videos", "v2", {
-      url: fileUrl(`guestbook/${eventId}/videos/b.mov`),
-      thumbUrl: fileUrl(`thumbnails/${eventId}/b.jpg`),
+      url: fileUrl(`guestbook/${eventId}/videos/c.mov`),
+      thumbUrl: fileUrl(`thumbnails/${eventId}/c.jpg`),
     })).status, "removed");
     assert.equal(await get("videos/v2"), undefined);
 
     assert.equal((await add("guestbook", "m1", {type: "text", content: "Hi"})).status, "within");
+    assert.equal((await add("guestbook", "m1b", {type: "text", content: "Hello"})).status, "within");
     assert.equal((await add("guestbook", "m2", {type: "text", content: "Again"})).status, "removed");
     assert.equal(await get("guestbook/m2"), undefined);
   });

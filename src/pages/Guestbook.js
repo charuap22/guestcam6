@@ -54,7 +54,7 @@ export default function Guestbook() {
 
   const toast = useToast();
   const inputRef = useRef(null);
-  // Free Demo events: 1 guestbook message (see useDemoLimit / functions/demo.js)
+  // Free Demo events: 2 guestbook messages (see useDemoLimit / functions/demo.js)
   const demo = useDemoLimit(eventId, "guestbook");
   const isDemoHost = !!user && demo.adminId === user.uid;
   const openUploadChecked = () =>

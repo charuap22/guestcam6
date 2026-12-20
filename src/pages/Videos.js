@@ -290,7 +290,7 @@ export default function Videos() {
   const { user } = useAuthContext();
   const { changeEvent } = useEvent();
   const { deleteDocument } = useFirestore("videos");
-  // Free Demo events: 1 video (see useDemoLimit / functions/demo.js)
+  // Free Demo events: 2 videos (see useDemoLimit / functions/demo.js)
   const demo = useDemoLimit(id, "videos");
   const demoToast = useToast();
   const isDemoHost = !!user && demo.adminId === user.uid;
