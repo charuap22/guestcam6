@@ -28,6 +28,7 @@ import { useSignup } from "../hooks/useSignup";
 import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import Resizer from "react-image-file-resizer";
+import { toWebImage } from "../utils/heic";
 
 // Guests' faces from the site's own event photos (public/images/avatars),
 // so they always load.
@@ -79,13 +80,22 @@ export default function Signup() {
       return;
     }
 
+    // iPhone HEIC photos become JPEGs, which every browser can show.
+    try {
+      selected = await toWebImage(selected);
+    } catch (convErr) {
+      toast.error(convErr.message);
+      return;
+    }
+
     if (!selected.type.includes("image")) {
       toast.error("Selected file must be an image");
       return;
     }
 
-    if (selected.size > 2_000_000) {
-      toast.error("Image size must be less than 2MB");
+    // The photo is shrunk before upload, so phone-sized photos are fine.
+    if (selected.size > 50 * 1024 * 1024) {
+      toast.error("Image size must be less than 50 MB");
       return;
     }
 

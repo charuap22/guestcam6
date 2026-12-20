@@ -11,6 +11,7 @@ import { useSwipeable } from "react-swipeable";
 import { timeAgo } from "../utils/timeAgo";
 
 import { getUploaderName } from "../utils/uploader";
+import { FULL_HEIGHT } from "../utils/fullHeight";
   // or wherever timeAgo lives
 
 export default function FullscreenViewer({
@@ -91,7 +92,7 @@ const current = images[index];
 
         <Box
           w="100vw"
-          h="100vh"
+          sx={FULL_HEIGHT}
           display="flex"
           alignItems="center"
           justifyContent="center"

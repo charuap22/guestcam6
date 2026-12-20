@@ -31,6 +31,7 @@ import { AddIcon } from "@chakra-ui/icons";
 import background from "../assets/party_slide2.jpeg";
 import { formatDay } from "../utils/eventWindow";
 import { confirmDialog } from "../components/ConfirmHost";
+import { toWebImage } from "../utils/heic";
 
 export default function Guest_Login() {
   const [displayName, setDisplayName] = useState("");
@@ -161,17 +162,25 @@ export default function Guest_Login() {
   const handleFileChange = async (e) => {
     setThumbnail(null);
     setThumbnailError(null);
-    const selected = e.target.files?.[0];
+    let selected = e.target.files?.[0];
     if (!selected) {
       setThumbnailError("Please select a file");
+      return;
+    }
+    // iPhone HEIC photos become JPEGs, which every browser can show.
+    try {
+      selected = await toWebImage(selected);
+    } catch (convErr) {
+      setThumbnailError(convErr.message);
       return;
     }
     if (!selected.type.includes("image")) {
       setThumbnailError("Selected file must be an image");
       return;
     }
-    if (selected.size > 2_000_000) {
-      setThumbnailError("Image file size must be less than 2 MB");
+    // The photo is shrunk before upload, so phone-sized photos are fine.
+    if (selected.size > 50 * 1024 * 1024) {
+      setThumbnailError("Image file size must be less than 50 MB");
       return;
     }
     try {

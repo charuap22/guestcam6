@@ -19,6 +19,7 @@ import { AddIcon, CloseIcon } from "@chakra-ui/icons";
 import firebase from "firebase/app";
 import "firebase/storage";
 import { toWebImage } from "../utils/heic";
+import { countLabel } from "../utils/plural";
 
 export default function UniversalUploadModal({
   isOpen,
@@ -60,7 +61,7 @@ export default function UniversalUploadModal({
       }
       setLimitNote(
         maxFiles > 0
-          ? `The free demo allows ${maxFiles} more ${limitLabel} here, so only the first ${maxFiles} will be uploaded.`
+          ? `The free demo allows ${maxFiles} more ${countLabel(maxFiles, limitLabel)} here, so only the first ${maxFiles} will be uploaded.`
           : `The free demo limit for ${limitLabel} has been reached.`
       );
       return all.slice(0, Math.max(0, maxFiles));

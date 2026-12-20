@@ -9,6 +9,7 @@ import {
   formatWindowDate,
   HAPPENED_NOTE,
 } from "../utils/eventWindow";
+import { countLabel } from "../utils/plural";
   import React, { useEffect, useState, useRef } from "react";
   import { useHistory } from "react-router-dom";
   import QRCode from "qrcode.react";
@@ -771,11 +772,12 @@ return (
               </Text>
               {allowance.isDemo && allowance.demoLimits && (
                 <Text m={0} mt={1} fontSize="sm" color="gray.700">
-                  <b>Free demo limits:</b> {allowance.demoLimits.photos} photos,{" "}
-                  {allowance.demoLimits.videos} video
-                  {allowance.demoLimits.videos === 1 ? "" : "s"},{" "}
-                  {allowance.demoLimits.messages} guestbook message
-                  {allowance.demoLimits.messages === 1 ? "" : "s"}
+                  <b>Free demo limits:</b> {allowance.demoLimits.photos}{" "}
+                  {countLabel(allowance.demoLimits.photos, "photos")},{" "}
+                  {allowance.demoLimits.videos}{" "}
+                  {countLabel(allowance.demoLimits.videos, "videos")},{" "}
+                  {allowance.demoLimits.messages}{" "}
+                  {countLabel(allowance.demoLimits.messages, "guestbook messages")}
                 </Text>
               )}
             </Box>

@@ -52,6 +52,7 @@ import ImageCardSkeleton from "../components/ImageCardSkeleton";
 import { downloadImage, downloadUrlsAsZip } from "../utils/downloads";
 import { AspectRatio } from "@chakra-ui/react";
 import { confirmDialog, alertDialog } from "../components/ConfirmHost";
+import { FULL_HEIGHT } from "../utils/fullHeight";
 
 /* ---------------- utilities ---------------- */
 
@@ -177,7 +178,7 @@ const Viewer = ({
       scrollBehavior="inside"
     >
       <ModalOverlay bg="black" />
-      <ModalContent m={0} maxW="100vw" h="100vh" bg="black" borderRadius="0">
+      <ModalContent m={0} maxW="100vw" sx={FULL_HEIGHT} bg="black" borderRadius="0">
         <ModalBody p={0} position="relative">
           {/* top bar */}
           <Flex
@@ -234,7 +235,7 @@ const Viewer = ({
           {/* video */}
           <Center
             w="100%"
-            h="100vh"
+            sx={FULL_HEIGHT}
             bg="black"
             onPointerDown={onPointerDown}
             onPointerUp={onPointerUp}

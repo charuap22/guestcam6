@@ -79,6 +79,7 @@ import {
   downloadFolderAsZip,
 } from "../utils/downloads";
 import { confirmDialog, alertDialog } from "../components/ConfirmHost";
+import { FULL_HEIGHT } from "../utils/fullHeight";
 const primaryBg = "#EBD9A6";
 const primaryHover = "#D1B7A1";
 const primaryText = "#3A2F2A";
@@ -333,7 +334,7 @@ const getUploaderLabel = (img) => {
       <ModalOverlay bg="blackAlpha.900" />
       {/* Solid dark backdrop: the page grid must not show through. */}
       <ModalContent bg="rgba(12,12,14,0.97)" boxShadow="none">
-        <ModalBody p={0} h="100vh">
+        <ModalBody p={0} sx={FULL_HEIGHT}>
           {/* ===== TOP BAR ===== */}
           <Flex
             position="absolute"

@@ -2,6 +2,7 @@ import React from "react";
 import { Alert, AlertIcon, Box, Button, Flex, Heading, Text } from "@chakra-ui/react";
 import { useHistory } from "react-router-dom";
 import { formatWindowDate } from "../utils/eventWindow";
+import { countLabel } from "../utils/plural";
 
 const DAY = 86400000;
 
@@ -57,7 +58,7 @@ export default function DemoLimitNotice({ demo, label, isHost, ...boxProps }) {
         <AlertIcon />
         <Text flex="1" minW="200px" fontSize="sm">
           {isHost
-            ? `Free demo: ${Math.min(demo.count, demo.limit)} of ${demo.limit} ${label} used.${
+            ? `Free demo: ${Math.min(demo.count, demo.limit)} of ${demo.limit} ${countLabel(demo.limit, label)} used.${
                 demo.reached ? " Upgrade to add more." : ""
               }`
             : `This event is on a free demo and has reached its ${label} limit.`}
@@ -94,7 +95,7 @@ export function demoLimitToast(toast, demo, label, isHost) {
     return;
   }
   toast({
-    title: `The free demo allows ${demo.limit} ${label}`,
+    title: `The free demo allows ${demo.limit} ${countLabel(demo.limit, label)}`,
     description: isHost
       ? "Upgrade your plan to add more."
       : "The host can upgrade their plan to allow more.",

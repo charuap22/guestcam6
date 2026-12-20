@@ -8,13 +8,14 @@ import {
   Center,
   Box,
 } from "@chakra-ui/react";
+import { FULL_HEIGHT } from "../utils/fullHeight";
 
 const VideoModal = ({ isOpen, onClose, src }) => {
   if (!src) return null;
   return (
     <Modal isOpen={isOpen} onClose={onClose} size="full" isCentered>
       <ModalOverlay bg="blackAlpha.800" />
-      <ModalContent bg="transparent" boxShadow="none" maxW="100vw" h="100vh">
+      <ModalContent bg="transparent" boxShadow="none" maxW="100vw" sx={FULL_HEIGHT}>
         <ModalCloseButton color="white" zIndex={10} />
         <ModalBody
           p={0}
