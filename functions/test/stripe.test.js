@@ -461,30 +461,19 @@ describe("sync replaces Stripe-owned fields (deleted metadata keys disappear)", 
 
   it("syncCatalog re-reads every product and price from Stripe", async () => {
     await db.doc("products/prod_basic").set({metadata: {stale: "1"}, stripe_metadata_stale: "1"});
-    await db.doc("products/demo").set({name: "Free Demo", active: true, note: "edited"}); // not from Stripe: kept
+    await db.doc("products/demo").set({name: "Free Demo", active: true, note: "edited"}); // not from Stripe: untouched
     state.products.prod_basic = product({metadata: {albums: "0"}});
     state.products.prod_max = product({id: "prod_max", name: "Max", metadata: {albums: "5"}});
     state.prices.price_basic = price();
     state.prices.price_max = price({id: "price_max", product: "prod_max", unit_amount: 16500});
     const res = await syncCatalog(db, stripe);
-    assert.deepEqual(res, {products: 2, prices: 2, demoEvents: 0});
+    assert.deepEqual(res, {products: 2, prices: 2});
     assert.deepEqual((await get("products/prod_basic")).metadata, {albums: "0"});
     assert.equal((await get("products/prod_basic")).stripe_metadata_stale, undefined);
     assert.equal((await get("products/prod_max")).name, "Max");
     assert.equal((await get("products/prod_max/prices/price_max")).unit_amount, 16500);
     assert.equal((await get("products/demo")).note, "edited");
-    assert.equal((await get("products/demo")).metadata.limit_photos, "10");
-  });
-
-  it("syncCatalog brings demo events up to the current demo limits", async () => {
-    state.products.prod_basic = product();
-    await db.doc("events/old_demo").set({adminId: "a", demoLimits: {photos: 3, videos: 1, messages: 1}});
-    await db.doc("events/new_demo").set({adminId: "b", demoLimits: {photos: 10, videos: 2, messages: 2}});
-    await db.doc("events/paid").set({adminId: "c", eventName: "Paid"});
-    const res = await syncCatalog(db, stripe);
-    assert.equal(res.demoEvents, 1);
-    assert.deepEqual((await get("events/old_demo")).demoLimits, {photos: 10, videos: 2, messages: 2});
-    assert.equal((await get("events/paid")).demoLimits, undefined);
+    assert.equal((await get("products/demo")).metadata, undefined);
   });
 
   it("syncCatalog creates the Free Demo plan record if it's missing", async () => {

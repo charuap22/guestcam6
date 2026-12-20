@@ -6,10 +6,12 @@ const {after, beforeEach, describe, it} = require("node:test");
 const assert = require("node:assert/strict");
 const admin = require("firebase-admin");
 const {
+  DEMO_PRODUCT,
   activateDemoPlan,
   clearDemoOnUpgrade,
   demoLimitsFrom,
   enforceDemoLimit,
+  setDemoLimits,
 } = require("../demo");
 const {createEvent, getEventAllowance} = require("../events");
 
@@ -187,5 +189,38 @@ describe("demo events and upload limits", () => {
     // Other user-doc changes do nothing.
     assert.equal(await clearDemoOnUpgrade(db, "dana", after, {...after, displayName: "D"}), -1);
     assert.equal(await clearDemoOnUpgrade(db, "dana", before, before), -1);
+  });
+});
+
+describe("admin: setDemoLimits", () => {
+  it("saves the limits and pricing line, and updates every demo event", async () => {
+    await db.doc("products/demo").set({...DEMO_PRODUCT, note: "kept"});
+    await db.doc("events/d1").set({adminId: "a", demoLimits: {photos: 3, videos: 1, messages: 1}});
+    await db.doc("events/d2").set({adminId: "b", demoLimits: {photos: 20, videos: 1, messages: 5}});
+    await db.doc("events/paid").set({adminId: "c", eventName: "Paid"});
+    const res = await setDemoLimits(db, {photos: 20, videos: 1, messages: 5});
+    assert.deepEqual(res, {limits: {photos: 20, videos: 1, messages: 5}, demoEvents: 1});
+    const product = await get("products/demo");
+    assert.deepEqual(demoLimitsFrom(product), {photos: 20, videos: 1, messages: 5});
+    assert.equal(product.metadata.feature_2, "Up to 20 photos, 1 video and 5 guestbook messages");
+    assert.equal(product.metadata.feature_1, DEMO_PRODUCT.metadata.feature_1);
+    assert.equal(product.note, "kept");
+    assert.deepEqual((await get("events/d1")).demoLimits, {photos: 20, videos: 1, messages: 5});
+    assert.equal((await get("events/paid")).demoLimits, undefined);
+  });
+
+  it("creates products/demo when missing", async () => {
+    await setDemoLimits(db, {photos: 4, videos: 0, messages: 1});
+    const product = await get("products/demo");
+    assert.equal(product.name, "Free Demo");
+    assert.equal(product.metadata.feature_2, "Up to 4 photos, 0 videos and 1 guestbook message");
+  });
+
+  it("rejects anything but whole numbers from 0 to 1000", async () => {
+    for (const bad of [{photos: -1, videos: 1, messages: 1}, {photos: 2.5, videos: 1, messages: 1},
+      {photos: 1, videos: "x", messages: 1}, {photos: 1, videos: 1}, {photos: 1001, videos: 1, messages: 1}]) {
+      await rejectsWith(setDemoLimits(db, bad), "invalid-argument");
+    }
+    assert.equal(await get("products/demo"), undefined);
   });
 });

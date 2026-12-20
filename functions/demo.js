@@ -9,9 +9,8 @@
  * demo event as `demoLimits` when the event is created. Uploads past a limit
  * are removed by enforceDemoLimit; upgrading removes `demoLimits`.
  *
- * To change the limits: edit DEFAULT_LIMITS (and feature_2) here, deploy the
- * functions, then press "Sync from Stripe" in the admin panel's Plans page:
- * refreshDemoPlan copies them onto products/demo and every demo event.
+ * The site admin changes the limits in the admin panel (Plans page, Free
+ * Demo box) through setDemoLimits; DEFAULT_LIMITS only seeds products/demo.
  */
 
 const {deleteMediaDoc} = require("./admin");
@@ -224,33 +223,64 @@ async function clearDemoOnUpgrade(db, uid, before, after, now) {
   return events.size;
 }
 
+const MAX_LIMIT = 1000;
+
 /**
- * Brings products/demo's limits and feature lines, and the `demoLimits` of
- * every demo event, in line with DEMO_PRODUCT above. Run by syncCatalog
- * (the admin panel's "Sync from Stripe"). Other fields of products/demo are
- * kept; it is created when missing.
- * @param {FirebaseFirestore.Firestore} db
- * @return {Promise<{demoEvents: number}>} how many demo events changed
+ * "Up to 10 photos, 2 videos and 2 guestbook messages" for the pricing card.
+ * @param {{photos: number, videos: number, messages: number}} limits
+ * @return {string}
  */
-async function refreshDemoPlan(db) {
+function demoLimitsText(limits) {
+  const n = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+  return `Up to ${n(limits.photos, "photo", "photos")}, ` +
+    `${n(limits.videos, "video", "videos")} and ` +
+    `${n(limits.messages, "guestbook message", "guestbook messages")}`;
+}
+
+/**
+ * Admin panel: sets the Free Demo's limits. Writes them (and the pricing
+ * line feature_2) to products/demo, creating it when missing, and onto every
+ * demo event's `demoLimits`, so they apply at once. Stripe sync never
+ * changes them.
+ * @param {FirebaseFirestore.Firestore} db
+ * @param {object} input {photos, videos, messages}: whole numbers 0..1000
+ * @return {Promise<object>} {limits, demoEvents}: events changed
+ */
+async function setDemoLimits(db, input) {
+  const limits = {};
+  for (const key of ["photos", "videos", "messages"]) {
+    const value = Number((input || {})[key]);
+    if (!Number.isInteger(value) || value < 0 || value > MAX_LIMIT) {
+      throw new DemoError(
+        "invalid-argument",
+        `${key} must be a whole number from 0 to ${MAX_LIMIT}.`,
+      );
+    }
+    limits[key] = value;
+  }
+  const metadata = {
+    limit_photos: String(limits.photos),
+    limit_videos: String(limits.videos),
+    limit_messages: String(limits.messages),
+    feature_2: demoLimitsText(limits),
+  };
   const ref = db.collection("products").doc(DEMO_PLAN_ID);
   if ((await ref.get()).exists) {
-    await ref.set({metadata: DEMO_PRODUCT.metadata}, {merge: true});
+    await ref.set({metadata}, {merge: true});
   } else {
-    await ref.set(DEMO_PRODUCT);
+    await ref.set({...DEMO_PRODUCT,
+      metadata: {...DEMO_PRODUCT.metadata, ...metadata}});
   }
-  const limits = demoLimitsFrom(DEMO_PRODUCT);
   const snap = await db.collection("events")
       .where("demoLimits", "!=", null).get();
   let demoEvents = 0;
   for (const doc of snap.docs) {
     const current = doc.get("demoLimits") || {};
-    const same = Object.keys(limits).every((k) => current[k] === limits[k]);
-    if (same) continue;
+    if (Object.keys(limits).every((k) => current[k] === limits[k])) continue;
     await doc.ref.update({demoLimits: limits});
     demoEvents++;
   }
-  return {demoEvents};
+  return {limits, demoEvents};
 }
 
 module.exports = {
@@ -260,6 +290,7 @@ module.exports = {
   activateDemoPlan,
   clearDemoOnUpgrade,
   demoLimitsFrom,
+  demoLimitsText,
   enforceDemoLimit,
-  refreshDemoPlan,
+  setDemoLimits,
 };

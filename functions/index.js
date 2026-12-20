@@ -35,6 +35,7 @@ const {
   activateDemoPlan,
   clearDemoOnUpgrade,
   enforceDemoLimit,
+  setDemoLimits,
 } = require("./demo");
 
 /**
@@ -460,6 +461,30 @@ exports.cleanupDeletedEvent = functions
  * Admin panel (Plans → "Sync from Stripe"): re-read every product and price
  * from Stripe into products/{id} and products/{id}/prices. Site admin only.
  */
+/**
+ * Admin panel: set the Free Demo's photo / video / guestbook limits.
+ * Site admin only. Applies to products/demo and every demo event.
+ */
+exports.adminSetDemoLimits = functions.https.onCall((data, context) =>
+  runAdminAction("adminSetDemoLimits", async () => {
+    const db = admin.firestore();
+    await assertSiteAdmin(db, context.auth && context.auth.uid);
+    try {
+      const result = await setDemoLimits(db, data);
+      functions.logger.info("Admin set demo limits", {
+        by: context.auth.uid,
+        ...result,
+      });
+      return result;
+    } catch (err) {
+      if (err instanceof DemoError) {
+        throw new functions.https.HttpsError(err.code, err.message);
+      }
+      throw err;
+    }
+  }),
+);
+
 exports.adminSyncStripeCatalog = functions
   .runWith({secrets: [STRIPE_SECRET_KEY], timeoutSeconds: 120})
   .https.onCall((data, context) =>
