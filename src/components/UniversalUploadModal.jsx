@@ -21,6 +21,58 @@ import "firebase/storage";
 import { toWebImage } from "../utils/heic";
 import { countLabel } from "../utils/plural";
 
+// Same limits as storage.rules (isEventPhoto / isEventVideo), checked when
+// files are picked so people get a clear message instead of a failed upload.
+const MB = 1024 * 1024;
+const PHOTO_MAX = 50 * MB;
+const VIDEO_MAX = 1024 * MB;
+// How many files upload at the same time. Sending everything at once on a
+// weak phone connection makes uploads compete and fail.
+const PARALLEL_UPLOADS = 3;
+
+const VIDEO_EXT = /\.(mov|mp4|m4v|3gp|webm|avi|mkv)$/i;
+const PHOTO_EXT = /\.(jpe?g|png|gif|webp|heic|heif|bmp|tiff?)$/i;
+
+function fileKind(file) {
+  const type = (file.type || "").toLowerCase();
+  if (type.startsWith("video/") || (!type && VIDEO_EXT.test(file.name))) return "video";
+  if (type.startsWith("image/") || PHOTO_EXT.test(file.name)) return "photo";
+  return null;
+}
+
+function sizeText(bytes) {
+  return bytes >= 1024 * MB
+    ? `${(bytes / (1024 * MB)).toFixed(1)} GB`
+    : `${Math.round(bytes / MB)} MB`;
+}
+
+// Why a picked file can't be uploaded, or null if it's fine.
+function fileProblem(file) {
+  const kind = fileKind(file);
+  if (!kind) return `"${file.name}" isn't a photo or video`;
+  if (kind === "photo" && file.size > PHOTO_MAX) {
+    return `"${file.name}" is ${sizeText(file.size)}; photos must be under 50 MB`;
+  }
+  if (kind === "video" && file.size > VIDEO_MAX) {
+    return `"${file.name}" is ${sizeText(file.size)}; videos must be under 1 GB (try a shorter clip)`;
+  }
+  return null;
+}
+
+// Runs fn over items, at most `limit` at a time; results keep their order.
+async function runLimited(items, limit, fn) {
+  const results = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await fn(items[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
 export default function UniversalUploadModal({
   isOpen,
   onClose,
@@ -34,6 +86,9 @@ export default function UniversalUploadModal({
 }) {
   const inputRef = useRef();
   const uploadTasks = useRef({});
+  // Files removed while others upload: skipped if they haven't started yet.
+  const cancelledIds = useRef(new Set());
+  const [rejectNote, setRejectNote] = useState("");
 
   const [files, setFiles] = useState([]);
   const [progressMap, setProgressMap] = useState({});
@@ -47,11 +102,23 @@ export default function UniversalUploadModal({
 
   /* ---------- FILE SELECT ---------- */
   const handleSelect = (e) => {
-    const selected = Array.from(e.target.files).map((file) => ({
-      file,
-      preview: URL.createObjectURL(file),
-      id: `${file.name}-${Date.now()}`,
-    }));
+    const picked = Array.from(e.target.files);
+    const problems = picked.map(fileProblem).filter(Boolean);
+    setRejectNote(
+      problems.length === 0
+        ? ""
+        : `Left out: ${problems.slice(0, 3).join("; ")}` +
+            (problems.length > 3 ? `; and ${problems.length - 3} more` : "") +
+            "."
+    );
+    const stamp = Date.now();
+    const selected = picked
+      .filter((file) => !fileProblem(file))
+      .map((file, i) => ({
+        file,
+        preview: URL.createObjectURL(file),
+        id: `${file.name}-${stamp}-${i}`,
+      }));
 
     setFiles((prev) => {
       const all = [...prev, ...selected];
@@ -73,6 +140,7 @@ export default function UniversalUploadModal({
   // Uploads every file, then reports once: closes with "4 photos uploaded",
   // or keeps the failed files in the list (with a message) to try again.
   const uploadOne = async ({ file: picked, id }) => {
+    if (cancelledIds.current.has(id)) return "cancelled";
     // iPhone HEIC photos become JPEGs, which every browser can show.
     let file;
     try {
@@ -130,7 +198,9 @@ export default function UniversalUploadModal({
     if (!files.length) return;
     setUploading(true);
 
-    const results = await Promise.all(files.map(uploadOne));
+    // Every file shows an empty bar while it waits its turn.
+    setProgressMap(Object.fromEntries(files.map((f) => [f.id, 0])));
+    const results = await runLimited(files, PARALLEL_UPLOADS, uploadOne);
     const ok = results.filter((r) => r === "ok").length;
     const failed = results.filter((r) => r === "failed").length;
     const one = kindLabel === "photos" ? "photo" : kindLabel === "videos" ? "video" : "file";
@@ -149,13 +219,14 @@ export default function UniversalUploadModal({
         });
       }
       setProgressMap({});
+      setRejectNote("");
       onClose();
     } else {
       toast({
         title: `${failed} ${failed === 1 ? one : many} couldn't be uploaded`,
         description:
           (ok ? `${ok} uploaded. ` : "") +
-          "Check your connection and try again. Very large files may be over the size limit.",
+          "Check your connection and press Upload again to retry them.",
         status: "error",
         duration: 6000,
         isClosable: true,
@@ -166,6 +237,7 @@ export default function UniversalUploadModal({
 
   /* ---------- CANCEL ---------- */
   const cancelUpload = (id) => {
+    cancelledIds.current.add(id);
     uploadTasks.current[id]?.cancel();
     setFiles((prev) => prev.filter((f) => f.id !== id));
   };
@@ -207,6 +279,12 @@ export default function UniversalUploadModal({
               onChange={handleSelect}
             />
           </Box>
+
+          {rejectNote && (
+            <Text fontSize="sm" color="red.600" mt={3}>
+              {rejectNote}
+            </Text>
+          )}
 
           {limitNote && (
             <Text fontSize="sm" color="orange.600" mt={3}>
